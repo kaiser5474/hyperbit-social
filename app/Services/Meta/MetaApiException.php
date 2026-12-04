@@ -51,10 +51,40 @@ class MetaApiException extends Exception
         return $this->code === 32 || $this->code === 613;
     }
 
+    public function isInstagramMediaError(): bool
+    {
+        $message = strtolower($this->getMessage());
+
+        return str_contains($message, 'media_type')
+            || str_contains($message, 'image_url')
+            || str_contains($message, 'invalid image')
+            || str_contains($message, 'unsupported format')
+            || str_contains($message, 'media container')
+            || str_contains($message, 'could not fetch')
+            || str_contains($message, 'download failed');
+    }
+
+    public function isInstagramPermissionError(): bool
+    {
+        $message = strtolower($this->getMessage());
+
+        return str_contains($message, 'instagram_content_publish')
+            || str_contains($message, 'instagram_basic')
+            || str_contains($message, 'business_management');
+    }
+
     public function getUserFriendlyMessage(): string
     {
         if ($this->isTokenExpired()) {
             return __('Your Facebook session has expired. Please reconnect your account.');
+        }
+
+        if ($this->isInstagramPermissionError()) {
+            return __('Instagram publishing permissions are not available. In Meta for Developers, ensure instagram_basic, instagram_content_publish, and business_management are added to the Facebook Login configuration. Then log out, log in with Facebook again, and reconnect the Instagram account.');
+        }
+
+        if ($this->isInstagramMediaError()) {
+            return __('Instagram could not process this image. Ensure the image is a JPEG or PNG under 8MB, is publicly accessible via HTTPS, and meets Instagram aspect ratio requirements (between 4:5 and 1.91:1).');
         }
 
         if ($this->isPermissionError()) {
@@ -73,7 +103,7 @@ class MetaApiException extends Exception
             return __('Facebook could not return these metrics. Please try again later.');
         }
 
-        return __('An error occurred while communicating with Facebook. Please try again.');
+        return __('An error occurred while communicating with Meta. Please try again.');
     }
 
     public function isInvalidInsightsMetric(): bool

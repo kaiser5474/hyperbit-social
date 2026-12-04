@@ -305,6 +305,21 @@ class AccountController extends Controller
                     'access_token' => $pageData['access_token'],
                     'last_error' => null,
                 ]);
+            } elseif ($account->isInstagram()) {
+                if (! $account->parent_page_id) {
+                    return redirect()->route('accounts.index')
+                        ->with('error', __('This Instagram account has no linked Facebook Page. Please reconnect it.'));
+                }
+
+                $pageData = $this->client->getPageLongLivedToken(
+                    $account->parent_page_id,
+                    $user->facebook_token
+                );
+
+                $account->update([
+                    'access_token' => $pageData['access_token'],
+                    'last_error' => null,
+                ]);
             }
 
             return redirect()->route('accounts.index')

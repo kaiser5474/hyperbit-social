@@ -7,6 +7,7 @@ use App\Models\PostChannel;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -59,7 +60,7 @@ class PostInsightsTest extends TestCase
 
     public function test_refresh_insights_updates_metrics(): void
     {
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             if (str_contains($request->url(), '/insights')) {
                 return Http::response([
                     'data' => [

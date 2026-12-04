@@ -8,6 +8,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Insights\InsightsFetcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -17,7 +18,7 @@ class InsightsFetcherTest extends TestCase
 
     public function test_fetches_facebook_page_insights(): void
     {
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             $url = $request->url();
 
             if (str_contains($url, '/insights')) {
@@ -59,7 +60,7 @@ class InsightsFetcherTest extends TestCase
 
     public function test_fetches_instagram_media_insights(): void
     {
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             if (str_contains($request->url(), '/insights')) {
                 return Http::response([
                     'data' => [
@@ -139,11 +140,12 @@ class InsightsFetcherTest extends TestCase
         Http::assertNothingSent();
         $this->assertSame(1200, $channel->fresh()->insights_reach);
     }
+
     public function test_falls_back_to_post_media_view_when_unique_metric_is_invalid(): void
     {
         $insightsCalls = 0;
 
-        Http::fake(function (\Illuminate\Http\Client\Request $request) use (&$insightsCalls) {
+        Http::fake(function (Request $request) use (&$insightsCalls) {
             if (str_contains($request->url(), '/insights')) {
                 $insightsCalls++;
                 $metric = (string) $request['metric'];

@@ -242,5 +242,12 @@
     "Your data was successfully deleted on": "Tus datos fueron eliminados exitosamente el",
     "Contact Us": "Contáctanos",
     "Please select at least one account to connect.": "Por favor selecciona al menos una cuenta para conectar.",
-    "No accounts could be connected. Please try again.": "No se pudo conectar ninguna cuenta. Por favor intenta de nuevo."
+    "No accounts could be connected. Please try again.": "No se pudo conectar ninguna cuenta. Por favor intenta de nuevo.",
+    "Instagram posts require an image. Please upload an image or deselect the Instagram channel.": "Los posts de Instagram requieren una imagen. Por favor sube una imagen o desmarca el canal de Instagram.",
+    "Required: Instagram feed posts must include an image": "Requerido: Los posts de Instagram deben incluir una imagen",
+    "Disabled: Instagram requires an image": "Deshabilitado: Instagram requiere una imagen",
+    "Instagram publishing permissions are not available. In Meta for Developers, ensure instagram_basic, instagram_content_publish, and business_management are added to the Facebook Login configuration. Then log out, log in with Facebook again, and reconnect the Instagram account.": "Los permisos de publicación en Instagram no están disponibles. En Meta for Developers, asegúrate de que instagram_basic, instagram_content_publish y business_management estén añadidos a la configuración de Facebook Login. Luego cierra sesión, inicia sesión con Facebook de nuevo y reconecta la cuenta de Instagram.",
+    "Instagram could not process this image. Ensure the image is a JPEG or PNG under 8MB, is publicly accessible via HTTPS, and meets Instagram aspect ratio requirements (between 4:5 and 1.91:1).": "Instagram no pudo procesar esta imagen. Asegúrate de que la imagen sea JPEG o PNG de menos de 8MB, sea accesible públicamente vía HTTPS y cumpla con los requisitos de proporción de Instagram (entre 4:5 y 1.91:1).",
+    "An error occurred while communicating with Meta. Please try again.": "Ocurrió un error al comunicarse con Meta. Por favor intenta de nuevo.",
+    "This Instagram account has no linked Facebook Page. Please reconnect it.": "Esta cuenta de Instagram no tiene una Página de Facebook vinculada. Por favor reconéctala."
 }

@@ -376,4 +376,66 @@ class AccountsTest extends TestCase
         $response->assertRedirect(route('accounts.connect'));
         $response->assertSessionHas('error');
     }
+
+    public function test_refresh_facebook_page_token(): void
+    {
+        $account = SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'platform_id' => '123456789',
+            'access_token' => 'old_token',
+        ]);
+
+        Http::fake([
+            '*graph.facebook.com*/123456789*' => Http::response([
+                'access_token' => 'new_refreshed_token',
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('accounts.index'));
+        $response->assertSessionHas('success');
+    }
+
+    public function test_refresh_instagram_account_token(): void
+    {
+        $account = SocialAccount::factory()->instagram()->create([
+            'user_id' => $this->user->id,
+            'platform_id' => '987654321',
+            'parent_page_id' => '123456789',
+            'access_token' => 'old_ig_token',
+        ]);
+
+        Http::fake([
+            '*graph.facebook.com*/123456789*' => Http::response([
+                'access_token' => 'new_refreshed_page_token',
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('accounts.index'));
+        $response->assertSessionHas('success');
+    }
+
+    public function test_refresh_instagram_without_parent_page_fails(): void
+    {
+        $account = SocialAccount::factory()->instagram()->create([
+            'user_id' => $this->user->id,
+            'platform_id' => '987654321',
+            'parent_page_id' => null,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('accounts.index'));
+        $response->assertSessionHas('error');
+        $errorMessage = strtolower(session('error'));
+        $this->assertTrue(
+            str_contains($errorMessage, 'facebook page') || str_contains($errorMessage, 'página de facebook')
+        );
+    }
 }

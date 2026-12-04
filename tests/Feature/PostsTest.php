@@ -393,6 +393,7 @@ class PostsTest extends TestCase
         $response->assertRedirect(route('posts.index'));
         $this->assertDatabaseMissing('posts', ['id' => $post->id]);
     }
+
     public function test_show_publish_now_button_is_not_disabled_during_submit(): void
     {
         $user = User::factory()->create();

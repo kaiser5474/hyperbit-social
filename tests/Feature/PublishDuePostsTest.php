@@ -7,6 +7,7 @@ use App\Models\PostChannel;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -92,7 +93,7 @@ class PublishDuePostsTest extends TestCase
 
     public function test_publishes_to_instagram_with_image(): void
     {
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             $url = $request->url();
 
             if ($request->method() === 'POST' && str_contains($url, '/media_publish')) {
@@ -136,7 +137,7 @@ class PublishDuePostsTest extends TestCase
 
     public function test_resumes_stuck_publishing_instagram_post(): void
     {
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             $url = $request->url();
 
             if ($request->method() === 'POST' && str_contains($url, '/media_publish')) {

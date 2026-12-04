@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesPostChannels;
+use App\Models\SocialAccount;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StorePostRequest extends FormRequest
 {
@@ -44,5 +46,37 @@ class StorePostRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->normalizeChannels();
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $this->validateInstagramRequiresImage($validator);
+            },
+        ];
+    }
+
+    protected function validateInstagramRequiresImage(Validator $validator): void
+    {
+        if ($validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        $channelIds = $this->input('channels', []);
+        if (empty($channelIds)) {
+            return;
+        }
+
+        $hasInstagramChannel = SocialAccount::whereIn('id', $channelIds)
+            ->where('platform', SocialAccount::PLATFORM_INSTAGRAM_BUSINESS)
+            ->exists();
+
+        if ($hasInstagramChannel && ! $this->hasFile('media')) {
+            $validator->errors()->add(
+                'media',
+                __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.')
+            );
+        }
     }
 }

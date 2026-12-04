@@ -34,9 +34,12 @@
                 @enderror
             </div>
 
-            <div class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-                <label class="block text-sm font-medium text-gray-700 mb-2">{{ __('Image (optional)') }}</label>
-                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-lg" x-show="!imagePreview">
+            <div class="bg-white rounded-xl border p-6 mb-6" :class="instagramImageError ? 'border-red-400' : 'border-gray-200'" x-ref="mediaSection">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    {{ __('Image (optional)') }}
+                    <span x-show="hasInstagramSelected" x-cloak class="text-red-500">*</span>
+                </label>
+                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="instagramImageError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!imagePreview">
                     <div class="space-y-1 text-center">
                         <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48">
                             <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -49,7 +52,10 @@
                             <p class="pl-1">{{ __('or drag and drop') }}</p>
                         </div>
                         <p class="text-xs text-gray-500">{{ __('PNG, JPG, GIF up to 10MB') }}</p>
-                        <p class="text-xs text-amber-600">{{ __('Note: Instagram feed posts require an image') }}</p>
+                        <p class="text-xs" :class="hasInstagramSelected ? 'text-red-600 font-medium' : 'text-amber-600'">
+                            <span x-show="!hasInstagramSelected">{{ __('Note: Instagram feed posts require an image') }}</span>
+                            <span x-show="hasInstagramSelected" x-cloak>{{ __('Required: Instagram feed posts must include an image') }}</span>
+                        </p>
                     </div>
                 </div>
                 <div x-show="imagePreview" class="relative">
@@ -60,8 +66,11 @@
                         </svg>
                     </button>
                 </div>
+                <p x-show="instagramImageError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
+                    {{ __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.') }}
+                </p>
                 @error('media')
-                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    <p class="mt-1 text-sm text-red-600" x-show="!instagramImageError">{{ $message }}</p>
                 @enderror
             </div>
 
@@ -73,7 +82,7 @@
                 <div class="space-y-3">
                     @foreach($accounts as $account)
                         <label class="flex items-center p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer">
-                            <input type="checkbox" name="channels[]" value="{{ $account->id }}" x-model.number="selectedChannels" @change="channelError = selectedChannels.length === 0" class="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                            <input type="checkbox" name="channels[]" value="{{ $account->id }}" x-model.number="selectedChannels" @change="handleChannelChange" class="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
                             <div class="ml-3 flex items-center">
                                 @if($account->avatar_url)
                                     <img src="{{ $account->avatar_url }}" alt="{{ $account->platform_name }}" class="w-8 h-8 rounded-full">
@@ -172,23 +181,44 @@
 
     <script>
         function postComposer() {
+            const instagramChannelIds = @json($accounts->filter(fn($a) => $a->isInstagram())->pluck('id')->values()->all());
+
             return {
                 content: @json(old('content', '')),
                 imagePreview: null,
                 publishAction: '{{ old('action', 'schedule') }}',
                 selectedChannels: @json(array_values(array_map('intval', (array) old('channels', [])))),
                 channelError: @json($errors->has('channels')),
+                instagramImageError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
                 submitting: false,
+
+                get hasInstagramSelected() {
+                    return this.selectedChannels.some(id => instagramChannelIds.includes(id));
+                },
+
+                get needsImageForInstagram() {
+                    return this.hasInstagramSelected && !this.imagePreview;
+                },
 
                 handleSubmit(event) {
                     if (this.selectedChannels.length === 0) {
                         event.preventDefault();
                         this.channelError = true;
+                        this.instagramImageError = false;
                         this.$refs.channelsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
                     }
 
                     this.channelError = false;
+
+                    if (this.needsImageForInstagram) {
+                        event.preventDefault();
+                        this.instagramImageError = true;
+                        this.$refs.mediaSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        return;
+                    }
+
+                    this.instagramImageError = false;
 
                     if (this.submitting) {
                         event.preventDefault();
@@ -198,12 +228,20 @@
                     this.submitting = true;
                 },
 
+                handleChannelChange() {
+                    this.channelError = this.selectedChannels.length === 0;
+                    if (!this.needsImageForInstagram) {
+                        this.instagramImageError = false;
+                    }
+                },
+
                 previewImage(event) {
                     const file = event.target.files[0];
                     if (file) {
                         const reader = new FileReader();
                         reader.onload = (e) => {
                             this.imagePreview = e.target.result;
+                            this.instagramImageError = false;
                         };
                         reader.readAsDataURL(file);
                     }

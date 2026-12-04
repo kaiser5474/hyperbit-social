@@ -28,30 +28,52 @@
                 @enderror
             </div>
 
-            <div class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-                <label class="block text-sm font-medium text-gray-700 mb-2">{{ __('Image') }}</label>
+            <div class="bg-white rounded-xl border p-6 mb-6" :class="instagramImageError ? 'border-red-400' : 'border-gray-200'" x-ref="mediaSection">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    {{ __('Image') }}
+                    <span x-show="hasInstagramSelected" x-cloak class="text-red-500">*</span>
+                </label>
 
                 @if($post->hasMedia())
-                    <div class="mb-4" x-show="!removeMedia">
+                    <div class="mb-4" x-show="!removeMedia && !newImagePreview">
                         <img src="{{ $post->getPublicMediaUrl() }}" alt="" class="max-h-64 rounded-lg">
-                        <label class="flex items-center mt-2">
-                            <input type="checkbox" name="remove_media" value="1" class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" x-model="removeMedia">
+                        <label class="flex items-center mt-2" :class="hasInstagramSelected ? 'opacity-50 pointer-events-none' : ''">
+                            <input type="checkbox" name="remove_media" value="1" class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" x-model="removeMedia" :disabled="hasInstagramSelected && !newImagePreview">
                             <span class="ml-2 text-sm text-red-600">{{ __('Remove current image') }}</span>
+                            <span x-show="hasInstagramSelected" x-cloak class="ml-2 text-xs text-gray-500">({{ __('Disabled: Instagram requires an image') }})</span>
                         </label>
                     </div>
                 @endif
 
-                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-lg">
+                <div x-show="newImagePreview" class="relative mb-4">
+                    <img :src="newImagePreview" class="max-h-64 rounded-lg mx-auto">
+                    <button type="button" @click="removeNewImage" class="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="instagramImageError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!newImagePreview">
                     <div class="space-y-1 text-center">
                         <div class="flex text-sm text-gray-600">
                             <label class="relative cursor-pointer bg-white rounded-md font-medium text-indigo-600 hover:text-indigo-500">
                                 <span>{{ $post->hasMedia() ? __('Replace image') : __('Upload an image') }}</span>
-                                <input type="file" name="media" class="sr-only" accept="image/jpeg,image/png,image/gif">
+                                <input type="file" name="media" class="sr-only" accept="image/jpeg,image/png,image/gif" @change="previewNewImage">
                             </label>
                         </div>
                         <p class="text-xs text-gray-500">{{ __('PNG, JPG, GIF up to 10MB') }}</p>
+                        <p x-show="hasInstagramSelected && !hasExistingImage" x-cloak class="text-xs text-red-600 font-medium">
+                            {{ __('Required: Instagram feed posts must include an image') }}
+                        </p>
                     </div>
                 </div>
+                <p x-show="instagramImageError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
+                    {{ __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.') }}
+                </p>
+                @error('media')
+                    <p class="mt-1 text-sm text-red-600" x-show="!instagramImageError">{{ $message }}</p>
+                @enderror
             </div>
 
             <div class="bg-white rounded-xl border p-6 mb-6" :class="channelError ? 'border-red-400' : 'border-gray-200'" x-ref="channelsSection">
@@ -62,7 +84,7 @@
                 <div class="space-y-3">
                     @foreach($accounts as $account)
                         <label class="flex items-center p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer">
-                            <input type="checkbox" name="channels[]" value="{{ $account->id }}" x-model.number="selectedChannels" @change="channelError = selectedChannels.length === 0" class="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                            <input type="checkbox" name="channels[]" value="{{ $account->id }}" x-model.number="selectedChannels" @change="handleChannelChange" class="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
                             <div class="ml-3 flex items-center">
                                 <div class="w-8 h-8 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : 'bg-pink-100' }} flex items-center justify-center">
                                     @if($account->isFacebookPage())
@@ -124,21 +146,79 @@
 
     <script>
         function postComposer() {
+            const instagramChannelIds = @json($accounts->filter(fn($a) => $a->isInstagram())->pluck('id')->values()->all());
+            const hasExistingMediaInitial = @json($post->hasMedia());
+
             return {
                 content: @json(old('content', $post->content)),
                 removeMedia: false,
+                newImagePreview: null,
                 selectedChannels: @json(array_values(array_map('intval', (array) old('channels', $selectedChannels)))),
                 channelError: @json($errors->has('channels')),
+                instagramImageError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
+                hasExistingImage: hasExistingMediaInitial,
+
+                get hasInstagramSelected() {
+                    return this.selectedChannels.some(id => instagramChannelIds.includes(id));
+                },
+
+                get willHaveImage() {
+                    if (this.newImagePreview) return true;
+                    if (this.hasExistingImage && !this.removeMedia) return true;
+                    return false;
+                },
+
+                get needsImageForInstagram() {
+                    return this.hasInstagramSelected && !this.willHaveImage;
+                },
+
+                handleChannelChange() {
+                    this.channelError = this.selectedChannels.length === 0;
+                    if (!this.needsImageForInstagram) {
+                        this.instagramImageError = false;
+                    }
+                    if (this.hasInstagramSelected && this.removeMedia && !this.newImagePreview) {
+                        this.removeMedia = false;
+                    }
+                },
+
+                previewNewImage(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            this.newImagePreview = e.target.result;
+                            this.removeMedia = false;
+                            this.instagramImageError = false;
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                },
+
+                removeNewImage() {
+                    this.newImagePreview = null;
+                    document.querySelector('input[name="media"]').value = '';
+                },
 
                 validateChannels(event) {
-                    if (this.selectedChannels.length > 0) {
-                        this.channelError = false;
+                    if (this.selectedChannels.length === 0) {
+                        event.preventDefault();
+                        this.channelError = true;
+                        this.instagramImageError = false;
+                        this.$refs.channelsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
                     }
 
-                    event.preventDefault();
-                    this.channelError = true;
-                    this.$refs.channelsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    this.channelError = false;
+
+                    if (this.needsImageForInstagram) {
+                        event.preventDefault();
+                        this.instagramImageError = true;
+                        this.$refs.mediaSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        return;
+                    }
+
+                    this.instagramImageError = false;
                 }
             }
         }
