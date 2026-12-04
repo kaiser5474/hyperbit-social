@@ -39,7 +39,7 @@ jobs:
       - name: Prepare Laravel Application
         run: |
           cp .env.example .env
-          php artisan key:generate
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
         env:
           META_APP_SECRET: test_secret_for_ci
 
