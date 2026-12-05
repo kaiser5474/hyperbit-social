@@ -1,0 +1,52 @@
+<?php
+
+return [
+    // API Tokens
+    'tokens' => 'API Tokens',
+    'tokens_description' => 'Manage your personal API tokens for programmatic access.',
+    'copy_token_now' => "Copy your new token now. It won't be shown again.",
+    'create_new_token' => 'Create New Token',
+    'token_name' => 'Token Name',
+    'token_name_placeholder' => 'e.g., Automation Script',
+    'expiration_date' => 'Expiration Date',
+    'optional' => 'optional',
+    'no_expiration_hint' => 'Leave empty for a token that never expires.',
+    'create_token' => 'Create Token',
+    'your_tokens' => 'Your Tokens',
+    'no_tokens_yet' => "You haven't created any API tokens yet.",
+    'created' => 'Created',
+    'last_used' => 'Last used',
+    'never_used' => 'Never used',
+    'expires' => 'Expires',
+    'expired' => 'Expired',
+    'no_expiration' => 'No expiration',
+    'revoke' => 'Revoke',
+    'revoke_confirm' => 'Are you sure you want to revoke this token?',
+    'using_tokens' => 'Using API Tokens',
+    'include_header' => 'Include your token in the Authorization header:',
+    'read_docs' => 'Read the API documentation',
+    'token_created' => "API token created successfully. Copy it now — it won't be shown again.",
+    'token_revoked' => 'API token revoked successfully.',
+    'copy' => 'Copy',
+    'copied' => 'Copied!',
+
+    // API Responses
+    'unauthenticated' => 'Unauthenticated.',
+    'invalid_token' => 'Invalid token.',
+    'token_expired' => 'Token expired.',
+    'validation_failed' => 'Validation failed.',
+    'post_not_found' => 'Post not found.',
+    'post_scheduled' => 'Post scheduled successfully.',
+    'post_publishing' => 'Post created and publishing.',
+    'post_cancelled' => 'Post cancelled successfully.',
+    'only_scheduled_cancel' => 'Only scheduled posts can be cancelled.',
+
+    // Validation
+    'instagram_requires_image' => 'Instagram posts require an image.',
+    'instagram_caption_limit' => 'Instagram captions cannot exceed 2,200 characters.',
+    'scheduled_time_future' => 'Scheduled time must be in the future.',
+    'image_download_failed' => 'Could not download image: HTTP :status',
+    'invalid_image_type' => 'Invalid image type. Allowed: JPG, PNG, GIF.',
+    'image_too_large' => 'Image exceeds 10MB limit.',
+    'image_download_error' => 'Could not download image.',
+];
