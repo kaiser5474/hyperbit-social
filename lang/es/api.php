@@ -1,0 +1,52 @@
+<?php
+
+return [
+    // API Tokens
+    'tokens' => 'Tokens de API',
+    'tokens_description' => 'Administra tus tokens personales de API para acceso programático.',
+    'copy_token_now' => 'Copia tu nuevo token ahora. No se mostrará de nuevo.',
+    'create_new_token' => 'Crear Nuevo Token',
+    'token_name' => 'Nombre del Token',
+    'token_name_placeholder' => 'ej., Script de Automatización',
+    'expiration_date' => 'Fecha de Expiración',
+    'optional' => 'opcional',
+    'no_expiration_hint' => 'Deja vacío para un token que nunca expira.',
+    'create_token' => 'Crear Token',
+    'your_tokens' => 'Tus Tokens',
+    'no_tokens_yet' => 'Aún no has creado ningún token de API.',
+    'created' => 'Creado',
+    'last_used' => 'Último uso',
+    'never_used' => 'Nunca usado',
+    'expires' => 'Expira',
+    'expired' => 'Expirado',
+    'no_expiration' => 'Sin expiración',
+    'revoke' => 'Revocar',
+    'revoke_confirm' => '¿Estás seguro de que quieres revocar este token?',
+    'using_tokens' => 'Uso de Tokens de API',
+    'include_header' => 'Incluye tu token en el encabezado Authorization:',
+    'read_docs' => 'Lee la documentación de la API',
+    'token_created' => 'Token de API creado exitosamente. Cópialo ahora — no se mostrará de nuevo.',
+    'token_revoked' => 'Token de API revocado exitosamente.',
+    'copy' => 'Copiar',
+    'copied' => '¡Copiado!',
+
+    // API Responses
+    'unauthenticated' => 'No autenticado.',
+    'invalid_token' => 'Token inválido.',
+    'token_expired' => 'Token expirado.',
+    'validation_failed' => 'Validación fallida.',
+    'post_not_found' => 'Publicación no encontrada.',
+    'post_scheduled' => 'Publicación programada exitosamente.',
+    'post_publishing' => 'Publicación creada y publicando.',
+    'post_cancelled' => 'Publicación cancelada exitosamente.',
+    'only_scheduled_cancel' => 'Solo las publicaciones programadas pueden ser canceladas.',
+
+    // Validation
+    'instagram_requires_image' => 'Las publicaciones de Instagram requieren una imagen.',
+    'instagram_caption_limit' => 'Los subtítulos de Instagram no pueden exceder 2,200 caracteres.',
+    'scheduled_time_future' => 'La hora programada debe ser en el futuro.',
+    'image_download_failed' => 'No se pudo descargar la imagen: HTTP :status',
+    'invalid_image_type' => 'Tipo de imagen inválido. Permitidos: JPG, PNG, GIF.',
+    'image_too_large' => 'La imagen excede el límite de 10MB.',
+    'image_download_error' => 'No se pudo descargar la imagen.',
+];

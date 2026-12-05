@@ -211,8 +211,35 @@ META_GRAPH_VERSION=v22.0
 | Privacy Policy | `https://social.hyperbitit.com/privacy` |
 | Terms of Service | `https://social.hyperbitit.com/terms` |
 
+## REST API
+
+HyperBit Social includes a REST API for programmatic access, allowing automated routines to publish and schedule posts.
+
+### Quick Start
+
+1. Go to **Settings > API Tokens** in your dashboard
+2. Create a new token (shown once — save it securely)
+3. Use the token in API requests:
+
+```bash
+curl -X GET https://your-domain.com/api/v1/channels \
+  -H "Authorization: Bearer YOUR_API_TOKEN"
+```
+
+### Available Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/channels` | List connected accounts |
+| POST | `/api/v1/posts` | Create/schedule a post |
+| GET | `/api/v1/posts/{id}` | Get post details & status |
+| DELETE | `/api/v1/posts/{id}` | Cancel a scheduled post |
+
+See [docs/API.md](docs/API.md) for complete documentation with examples.
+
 ## Roadmap
 
+- [x] **REST API** - Programmatic access for automation
 - [ ] **Threads Support** - Publish to Threads (API in development)
 - [ ] **Team Support** - Multiple users per organization
 - [ ] **Hosted Plans** - Managed hosting with billing

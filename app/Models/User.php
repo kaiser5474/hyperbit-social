@@ -80,4 +80,9 @@ class User extends Authenticatable
     {
         return $this->socialAccounts()->where('platform', 'instagram_business');
     }
+
+    public function apiTokens(): HasMany
+    {
+        return $this->hasMany(PersonalAccessToken::class);
+    }
 }
