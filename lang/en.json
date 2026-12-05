@@ -1,5 +1,9 @@
 {
     "Welcome back, :name!": "Welcome back, :name!",
     ":count account connected.|:count accounts connected.": ":count account connected.|:count accounts connected.",
-    "Contact Us": "Contact Us"
+    "Contact Us": "Contact Us",
+    "Facebook Pages": "Facebook Pages",
+    "Instagram Accounts": "Instagram Accounts",
+    "Linked to": "Linked to",
+    "Already connected": "Already connected"
 }

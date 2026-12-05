@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AccountsTest extends TestCase
@@ -437,5 +438,152 @@ class AccountsTest extends TestCase
         $this->assertTrue(
             str_contains($errorMessage, 'facebook page') || str_contains($errorMessage, 'página de facebook')
         );
+    }
+
+    public function test_connect_page_shows_separated_facebook_and_instagram_sections(): void
+    {
+        Http::fake([
+            '*graph.facebook.com*/me/accounts*' => Http::response([
+                'data' => [
+                    [
+                        'id' => '123456789',
+                        'name' => 'Test Page',
+                        'access_token' => 'page_access_token_123',
+                        'category' => 'Business',
+                        'instagram_business_account' => ['id' => '987654321'],
+                    ],
+                ],
+            ]),
+            '*graph.facebook.com*/987654321*' => Http::response([
+                'id' => '987654321',
+                'username' => 'test_instagram',
+                'name' => 'Test Instagram',
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('accounts.connect'));
+
+        $response->assertOk();
+        $response->assertSee(__('Facebook Pages'));
+        $response->assertSee(__('Instagram Accounts'));
+        $response->assertSee('Test Page');
+        $response->assertSee('@test_instagram');
+        $response->assertSee(__('Linked to'));
+    }
+
+    public function test_connect_page_shows_already_connected_badge_for_connected_accounts(): void
+    {
+        SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'platform_id' => '123456789',
+        ]);
+
+        Http::fake([
+            '*graph.facebook.com*/me/accounts*' => Http::response([
+                'data' => [
+                    [
+                        'id' => '123456789',
+                        'name' => 'Test Page',
+                        'access_token' => 'page_access_token_123',
+                    ],
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('accounts.connect'));
+
+        $response->assertOk();
+        $response->assertSee(__('Already connected'));
+    }
+
+    public function test_connected_accounts_checkbox_is_disabled(): void
+    {
+        SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'platform_id' => '123456789',
+        ]);
+
+        Http::fake([
+            '*graph.facebook.com*/me/accounts*' => Http::response([
+                'data' => [
+                    [
+                        'id' => '123456789',
+                        'name' => 'Test Page',
+                        'access_token' => 'page_access_token_123',
+                    ],
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('accounts.connect'));
+
+        $response->assertOk();
+        $response->assertSee('disabled', false);
+        $response->assertSee('opacity-60', false);
+    }
+
+    public function test_account_avatar_fallback_route_serves_avatar(): void
+    {
+        $account = SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'local_avatar_path' => 'avatars/test.jpg',
+        ]);
+
+        Storage::disk('public')->put('avatars/test.jpg', 'fake-image-content');
+
+        $response = $this->get(route('avatars.show', ['path' => 'test.jpg']));
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'image/jpeg');
+
+        Storage::disk('public')->delete('avatars/test.jpg');
+    }
+
+    public function test_avatar_route_returns_404_for_missing_file(): void
+    {
+        $response = $this->get(route('avatars.show', ['path' => 'nonexistent.jpg']));
+
+        $response->assertNotFound();
+    }
+
+    public function test_social_account_get_effective_avatar_url_uses_local_path(): void
+    {
+        $account = SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'avatar_url' => 'https://example.com/remote.jpg',
+            'local_avatar_path' => 'avatars/local.jpg',
+        ]);
+
+        $effectiveUrl = $account->getEffectiveAvatarUrl();
+
+        $this->assertStringContainsString('avatars/local.jpg', $effectiveUrl);
+    }
+
+    public function test_social_account_get_effective_avatar_url_falls_back_to_remote(): void
+    {
+        $account = SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'avatar_url' => 'https://example.com/remote.jpg',
+            'local_avatar_path' => null,
+        ]);
+
+        $effectiveUrl = $account->getEffectiveAvatarUrl();
+
+        $this->assertEquals('https://example.com/remote.jpg', $effectiveUrl);
+    }
+
+    public function test_social_account_get_initials(): void
+    {
+        $account = SocialAccount::factory()->facebookPage()->create([
+            'user_id' => $this->user->id,
+            'platform_name' => 'Test Page Name',
+        ]);
+
+        $initials = $account->getInitials();
+
+        $this->assertEquals('TP', $initials);
     }
 }

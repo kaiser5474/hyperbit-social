@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SocialAccount;
+use App\Services\AvatarService;
 use App\Services\Meta\MetaApiException;
 use App\Services\Meta\MetaGraphClient;
 use Illuminate\Http\RedirectResponse;
@@ -13,7 +14,8 @@ use Illuminate\View\View;
 class AccountController extends Controller
 {
     public function __construct(
-        protected MetaGraphClient $client
+        protected MetaGraphClient $client,
+        protected AvatarService $avatarService
     ) {}
 
     public function index(): View
@@ -211,21 +213,31 @@ class AccountController extends Controller
             ->where('platform_id', $pageId)
             ->first();
 
+        $avatarUrl = $page['picture']['data']['url'] ?? null;
+
         $data = [
             'access_token' => $accessToken,
             'platform_name' => $page['name'] ?? ('Facebook Page '.$pageId),
-            'avatar_url' => $page['picture']['data']['url'] ?? null,
+            'avatar_url' => $avatarUrl,
             'is_active' => true,
             'last_error' => null,
         ];
 
         if ($existing) {
             $existing->update($data);
+            $account = $existing;
         } else {
-            $user->socialAccounts()->create(array_merge($data, [
+            $account = $user->socialAccounts()->create(array_merge($data, [
                 'platform' => SocialAccount::PLATFORM_FACEBOOK_PAGE,
                 'platform_id' => $pageId,
             ]));
+        }
+
+        if ($avatarUrl) {
+            $localPath = $this->avatarService->downloadAndStore($avatarUrl, $account);
+            if ($localPath) {
+                $account->update(['local_avatar_path' => $localPath]);
+            }
         }
 
         return true;
@@ -250,11 +262,13 @@ class AccountController extends Controller
             ->where('platform_id', $instagramId)
             ->first();
 
+        $avatarUrl = $instagram['profile_picture_url'] ?? null;
+
         $data = [
             'access_token' => $accessToken,
             'platform_name' => $instagram['name'] ?? $instagram['username'] ?? ('Instagram '.$instagramId),
             'platform_username' => $instagram['username'] ?? null,
-            'avatar_url' => $instagram['profile_picture_url'] ?? null,
+            'avatar_url' => $avatarUrl,
             'parent_page_id' => isset($parentPage['id']) ? (string) $parentPage['id'] : null,
             'is_active' => true,
             'last_error' => null,
@@ -262,11 +276,19 @@ class AccountController extends Controller
 
         if ($existing) {
             $existing->update($data);
+            $account = $existing;
         } else {
-            $user->socialAccounts()->create(array_merge($data, [
+            $account = $user->socialAccounts()->create(array_merge($data, [
                 'platform' => SocialAccount::PLATFORM_INSTAGRAM_BUSINESS,
                 'platform_id' => $instagramId,
             ]));
+        }
+
+        if ($avatarUrl) {
+            $localPath = $this->avatarService->downloadAndStore($avatarUrl, $account);
+            if ($localPath) {
+                $account->update(['local_avatar_path' => $localPath]);
+            }
         }
 
         return true;
@@ -305,6 +327,8 @@ class AccountController extends Controller
                     'access_token' => $pageData['access_token'],
                     'last_error' => null,
                 ]);
+
+                $this->refreshAvatar($account);
             } elseif ($account->isInstagram()) {
                 if (! $account->parent_page_id) {
                     return redirect()->route('accounts.index')
@@ -320,6 +344,8 @@ class AccountController extends Controller
                     'access_token' => $pageData['access_token'],
                     'last_error' => null,
                 ]);
+
+                $this->refreshAvatar($account);
             }
 
             return redirect()->route('accounts.index')
@@ -333,6 +359,53 @@ class AccountController extends Controller
 
             return redirect()->route('accounts.index')
                 ->with('error', $e->getUserFriendlyMessage());
+        }
+    }
+
+    protected function refreshAvatar(SocialAccount $account): void
+    {
+        try {
+            if ($account->isFacebookPage()) {
+                $pagesResponse = $this->client->getPages($account->user->facebook_token);
+                $pages = collect($pagesResponse['data'] ?? []);
+                $pageData = $pages->firstWhere('id', $account->platform_id);
+
+                if ($pageData && isset($pageData['picture']['data']['url'])) {
+                    $avatarUrl = $pageData['picture']['data']['url'];
+                    $account->update(['avatar_url' => $avatarUrl]);
+
+                    $localPath = $this->avatarService->downloadAndStore($avatarUrl, $account);
+                    if ($localPath) {
+                        $account->update(['local_avatar_path' => $localPath]);
+                    }
+                }
+            } elseif ($account->isInstagram() && $account->parent_page_id) {
+                $pagesResponse = $this->client->getPages($account->user->facebook_token);
+                $pages = collect($pagesResponse['data'] ?? []);
+                $parentPage = $pages->firstWhere('id', $account->parent_page_id);
+
+                if ($parentPage && isset($parentPage['access_token'])) {
+                    $instagram = $this->client->getInstagramAccount(
+                        $account->platform_id,
+                        $parentPage['access_token']
+                    );
+
+                    if (isset($instagram['profile_picture_url'])) {
+                        $avatarUrl = $instagram['profile_picture_url'];
+                        $account->update(['avatar_url' => $avatarUrl]);
+
+                        $localPath = $this->avatarService->downloadAndStore($avatarUrl, $account);
+                        if ($localPath) {
+                            $account->update(['local_avatar_path' => $localPath]);
+                        }
+                    }
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning('Failed to refresh avatar', [
+                'account_id' => $account->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 }
