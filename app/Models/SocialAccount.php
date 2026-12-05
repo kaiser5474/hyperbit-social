@@ -28,6 +28,7 @@ class SocialAccount extends Model
         'platform_name',
         'platform_username',
         'avatar_url',
+        'local_avatar_path',
         'parent_page_id',
         'access_token',
         'token_expires_at',
@@ -122,5 +123,30 @@ class SocialAccount extends Model
             self::PLATFORM_THREADS => 'Threads',
             default => 'Unknown',
         };
+    }
+
+    public function getEffectiveAvatarUrl(): ?string
+    {
+        if ($this->local_avatar_path) {
+            if (file_exists(public_path('storage'))) {
+                return asset('storage/'.$this->local_avatar_path);
+            }
+
+            return route('avatars.show', ['path' => $this->local_avatar_path]);
+        }
+
+        return $this->avatar_url;
+    }
+
+    public function getInitials(): string
+    {
+        $name = $this->platform_name ?? $this->platform_username ?? 'U';
+        $words = explode(' ', $name);
+
+        if (count($words) >= 2) {
+            return strtoupper(substr($words[0], 0, 1).substr($words[1], 0, 1));
+        }
+
+        return strtoupper(substr($name, 0, 2));
     }
 }

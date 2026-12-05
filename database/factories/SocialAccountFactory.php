@@ -22,6 +22,7 @@ class SocialAccountFactory extends Factory
             'platform_name' => $this->faker->company(),
             'platform_username' => $this->faker->userName(),
             'avatar_url' => $this->faker->imageUrl(100, 100),
+            'local_avatar_path' => null,
             'access_token' => $this->faker->sha256(),
             'is_active' => true,
         ];

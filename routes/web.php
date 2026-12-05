@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\FacebookController;
+use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataDeletionController;
 use App\Http\Controllers\LandingController;
@@ -22,6 +23,11 @@ Route::get('/es', [LandingController::class, 'indexEs'])->name('home.es');
 
 // Language switching
 Route::get('/lang/{locale}', [LandingController::class, 'setLocale'])->name('lang.switch');
+
+// Avatar serving (for hosts without storage:link)
+Route::get('/avatars/{path}', [AvatarController::class, 'show'])
+    ->where('path', '.*')
+    ->name('avatars.show');
 
 // Auth routes
 Route::middleware('guest')->group(function () {
