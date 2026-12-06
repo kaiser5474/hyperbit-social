@@ -111,8 +111,7 @@ class GoogleController extends Controller
             }
 
             return redirect()->route('accounts.index')
-                ->with('success', $message)
-                ->with('info', __('Note: Videos uploaded from unverified Google API projects are forced to private until Google completes the API audit.'));
+                ->with('success', $message);
 
         } catch (GoogleApiException $e) {
             Log::error('Google OAuth API error', [
