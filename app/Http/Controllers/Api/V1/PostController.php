@@ -144,12 +144,9 @@ class PostController extends Controller
         $post->load('postChannels.socialAccount');
 
         $message = match (true) {
-            $status === Post::STATUS_SCHEDULED && $includesYouTube && ! filled($validated['scheduled_at'] ?? null)
-                => __('Post queued for publishing. YouTube uploads run via the scheduler.'),
-            $status === Post::STATUS_SCHEDULED
-                => __('Post scheduled successfully.'),
-            default
-                => __('Post created and publishing.'),
+            $status === Post::STATUS_SCHEDULED && $includesYouTube && ! filled($validated['scheduled_at'] ?? null) => __('Post queued for publishing. YouTube uploads run via the scheduler.'),
+            $status === Post::STATUS_SCHEDULED => __('Post scheduled successfully.'),
+            default => __('Post created and publishing.'),
         };
 
         return response()->json([

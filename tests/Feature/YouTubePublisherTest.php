@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PersonalAccessToken;
 use App\Models\Post;
 use App\Models\PostChannel;
 use App\Models\SocialAccount;
@@ -240,10 +241,10 @@ class YouTubePublisherTest extends TestCase
     public function test_api_requires_video_for_youtube(): void
     {
         $user = User::factory()->create();
-        $plainToken = \App\Models\PersonalAccessToken::generateToken();
+        $plainToken = PersonalAccessToken::generateToken();
         $user->apiTokens()->create([
             'name' => 'Test',
-            'token' => \App\Models\PersonalAccessToken::hashToken($plainToken),
+            'token' => PersonalAccessToken::hashToken($plainToken),
         ]);
 
         $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
@@ -264,10 +265,10 @@ class YouTubePublisherTest extends TestCase
         Storage::fake('public');
 
         $user = User::factory()->create();
-        $plainToken = \App\Models\PersonalAccessToken::generateToken();
+        $plainToken = PersonalAccessToken::generateToken();
         $user->apiTokens()->create([
             'name' => 'Test',
-            'token' => \App\Models\PersonalAccessToken::hashToken($plainToken),
+            'token' => PersonalAccessToken::hashToken($plainToken),
         ]);
 
         $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
