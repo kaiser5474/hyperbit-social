@@ -3,15 +3,29 @@
         <div class="flex items-center justify-between mb-8">
             <div>
                 <h1 class="text-2xl font-bold text-gray-900">{{ __('Connected Accounts') }}</h1>
-                <p class="text-gray-600">{{ __('Manage your Facebook Pages and Instagram accounts.') }}</p>
+                <p class="text-gray-600">{{ __('Manage your Facebook Pages, Instagram, and YouTube accounts.') }}</p>
             </div>
-            <a href="{{ route('accounts.connect') }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition">
-                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                {{ __('Connect Account') }}
-            </a>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('auth.google') }}" class="inline-flex items-center px-4 py-2 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition">
+                    <svg class="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                    </svg>
+                    {{ __('Connect YouTube') }}
+                </a>
+                <a href="{{ route('accounts.connect') }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                    </svg>
+                    {{ __('Connect Meta') }}
+                </a>
+            </div>
         </div>
+
+        @if(session('info'))
+            <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                {{ session('info') }}
+            </div>
+        @endif
 
         @if($accounts->isEmpty())
             <div class="bg-white rounded-xl border border-gray-200 p-12 text-center">
@@ -19,10 +33,15 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
                 <h3 class="text-lg font-medium text-gray-900 mb-2">{{ __('No accounts connected') }}</h3>
-                <p class="text-gray-500 mb-6">{{ __('Connect your Facebook Pages and Instagram accounts to start scheduling posts.') }}</p>
-                <a href="{{ route('accounts.connect') }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition">
-                    {{ __('Connect Your First Account') }}
-                </a>
+                <p class="text-gray-500 mb-6">{{ __('Connect your Facebook Pages, Instagram, or YouTube channels to start scheduling posts.') }}</p>
+                <div class="flex items-center justify-center gap-3">
+                    <a href="{{ route('auth.google') }}" class="inline-flex items-center px-4 py-2 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition">
+                        {{ __('Connect YouTube') }}
+                    </a>
+                    <a href="{{ route('accounts.connect') }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition">
+                        {{ __('Connect Meta') }}
+                    </a>
+                </div>
             </div>
         @else
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -36,10 +55,14 @@
                                          alt="{{ $account->platform_name }}"
                                          class="w-12 h-12 rounded-full object-cover"
                                          onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-                                    <div class="w-12 h-12 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : 'bg-pink-100' }} items-center justify-center hidden">
+                                    <div class="w-12 h-12 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : ($account->isYouTube() ? 'bg-red-100' : 'bg-pink-100') }} items-center justify-center hidden">
                                         @if($account->isFacebookPage())
                                             <svg class="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
                                                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                                            </svg>
+                                        @elseif($account->isYouTube())
+                                            <svg class="w-6 h-6 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                                                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
                                             </svg>
                                         @else
                                             <svg class="w-6 h-6 text-pink-600" fill="currentColor" viewBox="0 0 24 24">
@@ -48,10 +71,14 @@
                                         @endif
                                     </div>
                                 @else
-                                    <div class="w-12 h-12 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : 'bg-pink-100' }} flex items-center justify-center">
+                                    <div class="w-12 h-12 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : ($account->isYouTube() ? 'bg-red-100' : 'bg-pink-100') }} flex items-center justify-center">
                                         @if($account->isFacebookPage())
                                             <svg class="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
                                                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                                            </svg>
+                                        @elseif($account->isYouTube())
+                                            <svg class="w-6 h-6 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                                                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
                                             </svg>
                                         @else
                                             <svg class="w-6 h-6 text-pink-600" fill="currentColor" viewBox="0 0 24 24">

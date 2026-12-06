@@ -81,4 +81,16 @@ class PostFactory extends Factory
             'media_url' => 'https://example.com/storage/posts/test-image.jpg',
         ]);
     }
+
+    public function withVideo(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'video_path' => 'posts/videos/test-video.mp4',
+            'video_type' => 'video/mp4',
+            'video_url' => 'https://example.com/storage/posts/videos/test-video.mp4',
+            'youtube_title' => 'Test YouTube Video',
+            'youtube_privacy' => 'public',
+            'youtube_tags' => ['test', 'hyperbit'],
+        ]);
+    }
 }

@@ -74,6 +74,71 @@
                 @enderror
             </div>
 
+            <div class="bg-white rounded-xl border p-6 mb-6" :class="youtubeVideoError ? 'border-red-400' : 'border-gray-200'" x-ref="videoSection">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    {{ __('Video (for YouTube)') }}
+                    <span x-show="hasYouTubeSelected" x-cloak class="text-red-500">*</span>
+                </label>
+                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="youtubeVideoError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!videoPreview">
+                    <div class="space-y-1 text-center">
+                        <div class="flex text-sm text-gray-600 justify-center">
+                            <label class="relative cursor-pointer bg-white rounded-md font-medium text-indigo-600 hover:text-indigo-500">
+                                <span>{{ __('Upload a video') }}</span>
+                                <input type="file" name="video" class="sr-only" accept="video/mp4,video/quicktime,video/webm,video/x-msvideo,video/x-matroska" @change="previewVideo">
+                            </label>
+                        </div>
+                        <p class="text-xs text-gray-500">{{ __('MP4, MOV, WebM up to 100MB (shared hosting limit)') }}</p>
+                        <p class="text-xs" :class="hasYouTubeSelected ? 'text-red-600 font-medium' : 'text-amber-600'">
+                            <span x-show="!hasYouTubeSelected">{{ __('Note: YouTube posts require a video') }}</span>
+                            <span x-show="hasYouTubeSelected" x-cloak>{{ __('Required: YouTube posts must include a video') }}</span>
+                        </p>
+                    </div>
+                </div>
+                <div x-show="videoPreview" class="relative">
+                    <video :src="videoPreview" class="max-h-64 rounded-lg mx-auto" controls></video>
+                    <button type="button" @click="removeVideo" class="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                    <p class="mt-2 text-sm text-gray-500 text-center" x-text="videoFileName"></p>
+                </div>
+                <p x-show="youtubeVideoError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
+                    {{ __('YouTube posts require a video. Please upload a video or deselect the YouTube channel.') }}
+                </p>
+                @error('video')
+                    <p class="mt-1 text-sm text-red-600" x-show="!youtubeVideoError">{{ $message }}</p>
+                @enderror
+
+                <div x-show="hasYouTubeSelected" x-cloak class="mt-6 space-y-4 border-t border-gray-100 pt-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('YouTube title') }}</label>
+                        <input type="text" name="youtube_title" maxlength="100" value="{{ old('youtube_title') }}"
+                               class="w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
+                               placeholder="{{ __('Defaults to the first line of content') }}">
+                        <p class="mt-1 text-xs text-gray-500">{{ __('Max 100 characters. Defaults from the first line of content.') }}</p>
+                        @error('youtube_title')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Privacy') }}</label>
+                        <select name="youtube_privacy" class="rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="public" {{ old('youtube_privacy', 'public') === 'public' ? 'selected' : '' }}>{{ __('Public') }}</option>
+                            <option value="unlisted" {{ old('youtube_privacy') === 'unlisted' ? 'selected' : '' }}>{{ __('Unlisted') }}</option>
+                            <option value="private" {{ old('youtube_privacy') === 'private' ? 'selected' : '' }}>{{ __('Private') }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-amber-700">{{ __('Videos from unverified Google API projects are forced to private until Google completes the API audit.') }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Tags (optional)') }}</label>
+                        <input type="text" name="youtube_tags" value="{{ old('youtube_tags') }}"
+                               class="w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
+                               placeholder="{{ __('comma,separated,tags') }}">
+                    </div>
+                </div>
+            </div>
+
             <div class="bg-white rounded-xl border p-6 mb-6" :class="channelError ? 'border-red-400' : 'border-gray-200'" x-ref="channelsSection">
                 <label class="block text-sm font-medium text-gray-700 mb-4">
                     {{ __('Select Channels') }}
@@ -90,28 +155,12 @@
                                          alt="{{ $account->platform_name }}"
                                          class="w-8 h-8 rounded-full object-cover"
                                          onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-                                    <div class="w-8 h-8 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : 'bg-pink-100' }} items-center justify-center hidden">
-                                        @if($account->isFacebookPage())
-                                            <svg class="w-4 h-4 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                                            </svg>
-                                        @else
-                                            <svg class="w-4 h-4 text-pink-600" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069z"/>
-                                            </svg>
-                                        @endif
+                                    <div class="w-8 h-8 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : ($account->isYouTube() ? 'bg-red-100' : 'bg-pink-100') }} items-center justify-center hidden">
+                                        @include('posts.partials.platform-icon', ['account' => $account])
                                     </div>
                                 @else
-                                    <div class="w-8 h-8 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : 'bg-pink-100' }} flex items-center justify-center">
-                                        @if($account->isFacebookPage())
-                                            <svg class="w-4 h-4 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                                            </svg>
-                                        @else
-                                            <svg class="w-4 h-4 text-pink-600" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069z"/>
-                                            </svg>
-                                        @endif
+                                    <div class="w-8 h-8 rounded-full {{ $account->isFacebookPage() ? 'bg-blue-100' : ($account->isYouTube() ? 'bg-red-100' : 'bg-pink-100') }} flex items-center justify-center">
+                                        @include('posts.partials.platform-icon', ['account' => $account])
                                     </div>
                                 @endif
                                 <div class="ml-2">
@@ -133,7 +182,6 @@
             <div class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-4">{{ __('When to publish') }}</label>
 
-                {{-- Always submitted; radios alone can be dropped when disabled during submit. --}}
                 <input type="hidden" name="action" :value="publishAction">
 
                 <div class="space-y-4">
@@ -161,6 +209,9 @@
                             </select>
                         </div>
                     </div>
+                    <p x-show="hasYouTubeSelected && publishAction === 'publish_now'" x-cloak class="text-sm text-amber-700">
+                        {{ __('YouTube uploads are queued and processed by the scheduler (shared hosting safe).') }}
+                    </p>
                 </div>
                 @error('scheduled_at')
                     <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
@@ -189,7 +240,7 @@
                 </button>
             </div>
             <p x-show="submitting && publishAction === 'publish_now'" x-cloak class="mt-3 text-sm text-gray-500 text-right" role="status" aria-live="polite">
-                {{ __('Publishing to Meta. Keep this tab open…') }}
+                {{ __('Publishing. Keep this tab open…') }}
             </p>
         </form>
     </div>
@@ -197,22 +248,34 @@
     <script>
         function postComposer() {
             const instagramChannelIds = @json($accounts->filter(fn($a) => $a->isInstagram())->pluck('id')->values()->all());
+            const youtubeChannelIds = @json($accounts->filter(fn($a) => $a->isYouTube())->pluck('id')->values()->all());
 
             return {
                 content: @json(old('content', '')),
                 imagePreview: null,
+                videoPreview: null,
+                videoFileName: '',
                 publishAction: '{{ old('action', 'schedule') }}',
                 selectedChannels: @json(array_values(array_map('intval', (array) old('channels', [])))),
                 channelError: @json($errors->has('channels')),
                 instagramImageError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
+                youtubeVideoError: @json($errors->has('video') && str_contains($errors->first('video') ?? '', 'YouTube')),
                 submitting: false,
 
                 get hasInstagramSelected() {
                     return this.selectedChannels.some(id => instagramChannelIds.includes(id));
                 },
 
+                get hasYouTubeSelected() {
+                    return this.selectedChannels.some(id => youtubeChannelIds.includes(id));
+                },
+
                 get needsImageForInstagram() {
                     return this.hasInstagramSelected && !this.imagePreview;
+                },
+
+                get needsVideoForYouTube() {
+                    return this.hasYouTubeSelected && !this.videoPreview;
                 },
 
                 handleSubmit(event) {
@@ -220,6 +283,7 @@
                         event.preventDefault();
                         this.channelError = true;
                         this.instagramImageError = false;
+                        this.youtubeVideoError = false;
                         this.$refs.channelsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
                     }
@@ -235,6 +299,15 @@
 
                     this.instagramImageError = false;
 
+                    if (this.needsVideoForYouTube) {
+                        event.preventDefault();
+                        this.youtubeVideoError = true;
+                        this.$refs.videoSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        return;
+                    }
+
+                    this.youtubeVideoError = false;
+
                     if (this.submitting) {
                         event.preventDefault();
                         return;
@@ -247,6 +320,9 @@
                     this.channelError = this.selectedChannels.length === 0;
                     if (!this.needsImageForInstagram) {
                         this.instagramImageError = false;
+                    }
+                    if (!this.needsVideoForYouTube) {
+                        this.youtubeVideoError = false;
                     }
                 },
 
@@ -265,6 +341,24 @@
                 removeImage() {
                     this.imagePreview = null;
                     document.querySelector('input[name="media"]').value = '';
+                },
+
+                previewVideo(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        this.videoFileName = file.name;
+                        this.videoPreview = URL.createObjectURL(file);
+                        this.youtubeVideoError = false;
+                    }
+                },
+
+                removeVideo() {
+                    if (this.videoPreview) {
+                        URL.revokeObjectURL(this.videoPreview);
+                    }
+                    this.videoPreview = null;
+                    this.videoFileName = '';
+                    document.querySelector('input[name="video"]').value = '';
                 }
             }
         }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StorePostRequest;
 use App\Http\Requests\UpdatePostRequest;
 use App\Models\Post;
+use App\Models\SocialAccount;
 use App\Services\Insights\InsightsFetcher;
 use App\Services\Publishers\PublisherManager;
 use Carbon\Carbon;
@@ -67,6 +68,21 @@ class PostController extends Controller
             $mediaUrl = url('storage/'.$mediaPath);
         }
 
+        $videoPath = null;
+        $videoType = null;
+        $videoUrl = null;
+
+        if ($request->hasFile('video')) {
+            $file = $request->file('video');
+            $videoPath = $file->store('posts/videos', 'public');
+            $videoType = $file->getMimeType();
+            $videoUrl = url('storage/'.$videoPath);
+        }
+
+        $includesYouTube = SocialAccount::whereIn('id', $data['channels'])
+            ->where('platform', SocialAccount::PLATFORM_YOUTUBE)
+            ->exists();
+
         $scheduledAt = null;
         $status = Post::STATUS_DRAFT;
 
@@ -75,7 +91,13 @@ class PostController extends Controller
             $scheduledAt = Carbon::parse($data['scheduled_at'], $timezone)->utc();
             $status = Post::STATUS_SCHEDULED;
         } elseif ($data['action'] === 'publish_now') {
-            $status = Post::STATUS_PUBLISHING;
+            // YouTube video uploads must run via cron (shared hosting timeouts).
+            if ($includesYouTube) {
+                $scheduledAt = now();
+                $status = Post::STATUS_SCHEDULED;
+            } else {
+                $status = Post::STATUS_PUBLISHING;
+            }
         }
 
         $post = $user->posts()->create([
@@ -83,6 +105,12 @@ class PostController extends Controller
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,
+            'video_path' => $videoPath,
+            'video_type' => $videoType,
+            'video_url' => $videoUrl,
+            'youtube_title' => $data['youtube_title'] ?? null,
+            'youtube_privacy' => $data['youtube_privacy'] ?? 'public',
+            'youtube_tags' => $request->parsedYouTubeTags(),
             'scheduled_at' => $scheduledAt,
             'timezone' => $data['timezone'] ?? $user->timezone,
             'status' => $status,
@@ -92,7 +120,7 @@ class PostController extends Controller
             $post->channels()->attach($channelId, ['status' => 'pending']);
         }
 
-        if ($data['action'] === 'publish_now') {
+        if ($data['action'] === 'publish_now' && ! $includesYouTube) {
             try {
                 $this->publishPost($post);
             } catch (\Throwable $e) {
@@ -110,6 +138,11 @@ class PostController extends Controller
             }
 
             return $this->redirectAfterPublish($post);
+        }
+
+        if ($data['action'] === 'publish_now' && $includesYouTube) {
+            return redirect()->route('posts.show', $post)
+                ->with('success', __('Your post is queued for publishing. YouTube uploads run via the scheduler to respect shared hosting limits.'));
         }
 
         return redirect()->route('posts.index')
@@ -206,6 +239,26 @@ class PostController extends Controller
             $mediaUrl = null;
         }
 
+        $videoPath = $post->video_path;
+        $videoType = $post->video_type;
+        $videoUrl = $post->video_url;
+
+        if ($request->hasFile('video')) {
+            if ($post->video_path) {
+                Storage::disk('public')->delete($post->video_path);
+            }
+
+            $file = $request->file('video');
+            $videoPath = $file->store('posts/videos', 'public');
+            $videoType = $file->getMimeType();
+            $videoUrl = url('storage/'.$videoPath);
+        } elseif ($request->boolean('remove_video') && $post->video_path) {
+            Storage::disk('public')->delete($post->video_path);
+            $videoPath = null;
+            $videoType = null;
+            $videoUrl = null;
+        }
+
         $scheduledAt = $post->scheduled_at;
         $status = $post->status;
 
@@ -220,6 +273,12 @@ class PostController extends Controller
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,
+            'video_path' => $videoPath,
+            'video_type' => $videoType,
+            'video_url' => $videoUrl,
+            'youtube_title' => $data['youtube_title'] ?? $post->youtube_title,
+            'youtube_privacy' => $data['youtube_privacy'] ?? $post->youtube_privacy ?? 'public',
+            'youtube_tags' => $request->parsedYouTubeTags(),
             'scheduled_at' => $scheduledAt,
             'timezone' => $data['timezone'] ?? $user->timezone,
             'status' => $status,
@@ -239,6 +298,10 @@ class PostController extends Controller
 
         if ($post->media_path) {
             Storage::disk('public')->delete($post->media_path);
+        }
+
+        if ($post->video_path) {
+            Storage::disk('public')->delete($post->video_path);
         }
 
         $post->delete();
@@ -274,6 +337,20 @@ class PostController extends Controller
         if ($post->postChannels()->doesntExist()) {
             return redirect()->route('posts.show', $post)
                 ->with('error', __('Please select at least one channel.'));
+        }
+
+        $includesYouTube = $post->postChannels()
+            ->whereHas('socialAccount', fn ($q) => $q->where('platform', SocialAccount::PLATFORM_YOUTUBE))
+            ->exists();
+
+        if ($includesYouTube) {
+            $post->update([
+                'status' => Post::STATUS_SCHEDULED,
+                'scheduled_at' => now(),
+            ]);
+
+            return redirect()->route('posts.show', $post)
+                ->with('success', __('Your post is queued for publishing. YouTube uploads run via the scheduler to respect shared hosting limits.'));
         }
 
         $post->markAsPublishing();

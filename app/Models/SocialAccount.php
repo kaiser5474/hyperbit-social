@@ -21,6 +21,8 @@ class SocialAccount extends Model
 
     public const PLATFORM_THREADS = 'threads';
 
+    public const PLATFORM_YOUTUBE = 'youtube';
+
     protected $fillable = [
         'user_id',
         'platform',
@@ -31,6 +33,7 @@ class SocialAccount extends Model
         'local_avatar_path',
         'parent_page_id',
         'access_token',
+        'refresh_token',
         'token_expires_at',
         'is_active',
         'last_used_at',
@@ -39,6 +42,7 @@ class SocialAccount extends Model
 
     protected $hidden = [
         'access_token',
+        'refresh_token',
     ];
 
     protected function casts(): array
@@ -51,6 +55,20 @@ class SocialAccount extends Model
     }
 
     protected function accessToken(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => $value ? Crypt::decryptString($value) : null,
+            set: function (?string $value) {
+                if ($value === null || $value === '') {
+                    return $value;
+                }
+
+                return Crypt::encryptString($value);
+            },
+        );
+    }
+
+    protected function refreshToken(): Attribute
     {
         return Attribute::make(
             get: fn (?string $value) => $value ? Crypt::decryptString($value) : null,
@@ -86,6 +104,11 @@ class SocialAccount extends Model
         return $this->platform === self::PLATFORM_INSTAGRAM_BUSINESS;
     }
 
+    public function isYouTube(): bool
+    {
+        return $this->platform === self::PLATFORM_YOUTUBE;
+    }
+
     public function isTokenExpired(): bool
     {
         if (! $this->token_expires_at) {
@@ -111,6 +134,7 @@ class SocialAccount extends Model
             self::PLATFORM_FACEBOOK_PAGE => 'facebook',
             self::PLATFORM_INSTAGRAM_BUSINESS => 'instagram',
             self::PLATFORM_THREADS => 'threads',
+            self::PLATFORM_YOUTUBE => 'youtube',
             default => 'globe',
         };
     }
@@ -121,6 +145,7 @@ class SocialAccount extends Model
             self::PLATFORM_FACEBOOK_PAGE => 'Facebook Page',
             self::PLATFORM_INSTAGRAM_BUSINESS => 'Instagram',
             self::PLATFORM_THREADS => 'Threads',
+            self::PLATFORM_YOUTUBE => 'YouTube',
             default => 'Unknown',
         };
     }

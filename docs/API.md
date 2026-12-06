@@ -1,6 +1,6 @@
 # HyperBit Social REST API
 
-The HyperBit Social API allows you to programmatically schedule and publish posts to your connected Facebook Pages and Instagram Business accounts.
+The HyperBit Social API allows you to programmatically schedule and publish posts to your connected Facebook Pages, Instagram Business accounts, and YouTube channels.
 
 ## Authentication
 
@@ -57,6 +57,12 @@ GET /api/v1/channels
       "platform": "instagram_business",
       "name": "My Instagram",
       "username": "myinstagram"
+    },
+    {
+      "id": 3,
+      "platform": "youtube",
+      "name": "My YouTube Channel",
+      "username": "@mychannel"
     }
   ]
 }
@@ -83,17 +89,26 @@ POST /api/v1/posts
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `content` | string | Yes | Post text content. Max 63,206 characters for Facebook, 2,200 for Instagram. |
+| `content` | string | Yes | Post text content. Max 63,206 characters for Facebook, 2,200 for Instagram. Used as YouTube description. |
 | `channel_ids` | array | Yes | Array of channel IDs to publish to |
 | `image` | file | No | Image file upload (multipart/form-data). Max 10MB. JPG, PNG, GIF. |
 | `image_url` | string | No | URL of image to download and attach. Max 10MB. JPG, PNG, GIF. |
-| `scheduled_at` | string | No | ISO 8601 datetime with timezone. If omitted, publishes immediately. |
+| `video` | file | No* | Video file upload (multipart/form-data). Max 100MB. MP4, MOV, WebM, AVI, MKV. *Required for YouTube. |
+| `video_url` | string | No* | URL of video to download and attach. Max 100MB. *Required for YouTube if `video` is not provided. |
+| `youtube_title` | string | No | YouTube title (max 100). Defaults to the first line of `content`. |
+| `youtube_privacy` | string | No | `public`, `unlisted`, or `private`. Default: `public`. |
+| `youtube_tags` | array/string | No | Tags as JSON array or comma-separated string (max 15). |
+| `scheduled_at` | string | No | ISO 8601 datetime with timezone. If omitted, publishes immediately (YouTube is queued via scheduler). |
 
 #### Notes
 
 - **Instagram requires an image** — posts without `image` or `image_url` will fail validation
+- **YouTube requires a video** — text/image-only posts targeting a YouTube channel will fail validation
 - Either `image` or `image_url` can be provided, not both
+- Either `video` or `video_url` can be provided, not both
 - `scheduled_at` must be in the future
+- YouTube uploads are processed by the scheduler (`posts:publish-due`) to respect shared hosting timeouts
+- Videos from **unverified Google API projects** are forced to **private** until Google completes the API audit
 
 #### Response
 
@@ -167,6 +182,19 @@ curl -X POST https://your-domain.com/api/v1/posts \
     "image_url": "https://example.com/sunset.jpg",
     "scheduled_at": "2026-12-15T18:00:00Z"
   }'
+```
+
+**Queue a YouTube video upload:**
+
+```bash
+curl -X POST https://your-domain.com/api/v1/posts \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -F "content=Product demo walkthrough" \
+  -F "channel_ids[]=3" \
+  -F "youtube_title=Product Demo" \
+  -F "youtube_privacy=unlisted" \
+  -F "youtube_tags=demo,product" \
+  -F "video=@/path/to/video.mp4"
 ```
 
 ---
@@ -309,6 +337,21 @@ All errors follow a consistent format:
 - Supported formats: JPG, PNG, GIF
 - Maximum image size: 10MB
 - Images are processed asynchronously; `publishing` status indicates processing
+
+### YouTube
+
+- **Videos are required** — text/image-only posts will fail validation with a clear error
+- Title: required (defaults from first line of `content`, max 100 characters)
+- Description: taken from `content`
+- Privacy: `public` (default), `unlisted`, or `private`
+- Optional tags (max 15)
+- Supported formats: MP4, MOV, WebM, AVI, MKV
+- Maximum video size: 100MB (shared hosting upload limits)
+- Uploads use the YouTube resumable upload protocol and run via the scheduler
+- Resulting permalink: `https://www.youtube.com/watch?v=VIDEO_ID` (or `/shorts/ID` when applicable)
+- **Quota**: YouTube Data API daily quota — `403 quotaExceeded` returns a clear error
+- **Reconnect**: invalid/expired refresh tokens ask the user to reconnect the channel
+- **Unverified projects**: videos are forced to private until Google completes the API audit
 
 ---
 

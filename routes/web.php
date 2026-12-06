@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\Auth\FacebookController;
+use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataDeletionController;
@@ -56,6 +57,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/store', [AccountController::class, 'store'])->name('store');
         Route::delete('/{account}', [AccountController::class, 'destroy'])->name('destroy');
         Route::post('/{account}/refresh', [AccountController::class, 'refresh'])->name('refresh');
+    });
+
+    // Google / YouTube OAuth (authenticated — connects a channel, does not log in)
+    Route::middleware('throttle:10,1')->group(function () {
+        Route::get('/auth/google', [GoogleController::class, 'redirect'])->name('auth.google');
+        Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->name('auth.google.callback');
     });
 
     // Posts

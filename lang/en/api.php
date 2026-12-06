@@ -44,9 +44,14 @@ return [
     // Validation
     'instagram_requires_image' => 'Instagram posts require an image.',
     'instagram_caption_limit' => 'Instagram captions cannot exceed 2,200 characters.',
+    'youtube_requires_video' => 'YouTube posts require a video. Text or image-only posts cannot target a YouTube channel.',
     'scheduled_time_future' => 'Scheduled time must be in the future.',
     'image_download_failed' => 'Could not download image: HTTP :status',
     'invalid_image_type' => 'Invalid image type. Allowed: JPG, PNG, GIF.',
     'image_too_large' => 'Image exceeds 10MB limit.',
     'image_download_error' => 'Could not download image.',
+    'video_download_failed' => 'Could not download video: HTTP :status',
+    'invalid_video_type' => 'Invalid video type. Allowed: MP4, MOV, AVI, WebM, MKV.',
+    'video_too_large' => 'Video exceeds 100MB limit.',
+    'video_download_error' => 'Could not download video.',
 ];

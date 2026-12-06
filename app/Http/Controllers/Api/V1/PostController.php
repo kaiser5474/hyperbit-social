@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreApiPostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Post;
+use App\Models\SocialAccount;
 use App\Services\Publishers\PublisherManager;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -19,10 +20,20 @@ class PostController extends Controller
 {
     protected const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
 
+    protected const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB (shared hosting)
+
     protected const ALLOWED_MIME_TYPES = [
         'image/jpeg',
         'image/png',
         'image/gif',
+    ];
+
+    protected const ALLOWED_VIDEO_MIME_TYPES = [
+        'video/mp4',
+        'video/quicktime',
+        'video/x-msvideo',
+        'video/webm',
+        'video/x-matroska',
     ];
 
     public function __construct(
@@ -58,6 +69,34 @@ class PostController extends Controller
             $mediaUrl = url('storage/'.$mediaPath);
         }
 
+        $videoPath = null;
+        $videoType = null;
+        $videoUrl = null;
+
+        if ($request->hasFile('video')) {
+            $file = $request->file('video');
+            $videoPath = $file->store('posts/videos', 'public');
+            $videoType = $file->getMimeType();
+            $videoUrl = url('storage/'.$videoPath);
+        } elseif (filled($validated['video_url'] ?? null)) {
+            $downloadResult = $this->downloadVideo($validated['video_url']);
+
+            if ($downloadResult['error'] ?? false) {
+                return response()->json([
+                    'message' => 'Video download failed.',
+                    'errors' => ['video_url' => [$downloadResult['error']]],
+                ], 422);
+            }
+
+            $videoPath = $downloadResult['path'];
+            $videoType = $downloadResult['mime_type'];
+            $videoUrl = url('storage/'.$videoPath);
+        }
+
+        $includesYouTube = SocialAccount::whereIn('id', $validated['channel_ids'])
+            ->where('platform', SocialAccount::PLATFORM_YOUTUBE)
+            ->exists();
+
         $scheduledAt = null;
         $status = Post::STATUS_PUBLISHING;
 
@@ -72,6 +111,10 @@ class PostController extends Controller
             }
 
             $status = Post::STATUS_SCHEDULED;
+        } elseif ($includesYouTube) {
+            // Defer YouTube uploads to the scheduler (shared hosting timeouts).
+            $scheduledAt = now();
+            $status = Post::STATUS_SCHEDULED;
         }
 
         $post = $user->posts()->create([
@@ -79,6 +122,12 @@ class PostController extends Controller
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,
+            'video_path' => $videoPath,
+            'video_type' => $videoType,
+            'video_url' => $videoUrl,
+            'youtube_title' => $validated['youtube_title'] ?? null,
+            'youtube_privacy' => $validated['youtube_privacy'] ?? 'public',
+            'youtube_tags' => $validated['youtube_tags'] ?? [],
             'scheduled_at' => $scheduledAt,
             'timezone' => $user->timezone ?? 'UTC',
             'status' => $status,
@@ -94,10 +143,14 @@ class PostController extends Controller
 
         $post->load('postChannels.socialAccount');
 
+        $message = match (true) {
+            $status === Post::STATUS_SCHEDULED && $includesYouTube && ! filled($validated['scheduled_at'] ?? null) => __('Post queued for publishing. YouTube uploads run via the scheduler.'),
+            $status === Post::STATUS_SCHEDULED => __('Post scheduled successfully.'),
+            default => __('Post created and publishing.'),
+        };
+
         return response()->json([
-            'message' => $status === Post::STATUS_SCHEDULED
-                ? __('Post scheduled successfully.')
-                : __('Post created and publishing.'),
+            'message' => $message,
             'data' => new PostResource($post),
         ], 201);
     }
@@ -139,6 +192,10 @@ class PostController extends Controller
 
         if ($post->media_path) {
             Storage::disk('public')->delete($post->media_path);
+        }
+
+        if ($post->video_path) {
+            Storage::disk('public')->delete($post->video_path);
         }
 
         return response()->json([
@@ -193,6 +250,58 @@ class PostController extends Controller
             ]);
 
             return ['error' => __('Could not download image.')];
+        }
+    }
+
+    protected function downloadVideo(string $url): array
+    {
+        try {
+            $response = Http::timeout(120)
+                ->withOptions(['stream' => true])
+                ->get($url);
+
+            if (! $response->successful()) {
+                return ['error' => __('Could not download video: HTTP :status', ['status' => $response->status()])];
+            }
+
+            $contentType = $response->header('Content-Type');
+            $mimeType = explode(';', (string) $contentType)[0] ?? '';
+
+            if (! in_array($mimeType, self::ALLOWED_VIDEO_MIME_TYPES, true)) {
+                return ['error' => __('Invalid video type. Allowed: MP4, MOV, AVI, WebM, MKV.')];
+            }
+
+            $body = $response->body();
+            $size = strlen($body);
+
+            if ($size > self::MAX_VIDEO_SIZE) {
+                return ['error' => __('Video exceeds 100MB limit.')];
+            }
+
+            $extension = match ($mimeType) {
+                'video/mp4' => 'mp4',
+                'video/quicktime' => 'mov',
+                'video/x-msvideo' => 'avi',
+                'video/webm' => 'webm',
+                'video/x-matroska' => 'mkv',
+                default => 'mp4',
+            };
+
+            $filename = 'posts/videos/'.Str::uuid().'.'.$extension;
+            Storage::disk('public')->put($filename, $body);
+
+            return [
+                'path' => $filename,
+                'mime_type' => $mimeType,
+            ];
+
+        } catch (\Exception $e) {
+            Log::error('Video download failed', [
+                'url' => $url,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['error' => __('Could not download video.')];
         }
     }
 

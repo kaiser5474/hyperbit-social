@@ -81,6 +81,11 @@ class User extends Authenticatable
         return $this->socialAccounts()->where('platform', 'instagram_business');
     }
 
+    public function youtubeChannels(): HasMany
+    {
+        return $this->socialAccounts()->where('platform', SocialAccount::PLATFORM_YOUTUBE);
+    }
+
     public function apiTokens(): HasMany
     {
         return $this->hasMany(PersonalAccessToken::class);

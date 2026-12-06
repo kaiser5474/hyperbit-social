@@ -5,13 +5,14 @@
 </p>
 
 <p align="center">
-  <strong>Open-source social media scheduler for Facebook and Instagram</strong>
+  <strong>Open-source social media scheduler for Facebook, Instagram, and YouTube</strong>
 </p>
 
 <p align="center">
   <a href="#features">Features</a> •
   <a href="#quick-start">Quick Start</a> •
   <a href="#meta-app-setup">Meta App Setup</a> •
+  <a href="#youtube-google-setup">YouTube / Google Setup</a> •
   <a href="#deployment">Deployment</a> •
   <a href="#roadmap">Roadmap</a>
 </p>
@@ -24,15 +25,16 @@
 
 ---
 
-**HyperBit Social** is a self-hostable Buffer alternative that lets you schedule and publish posts to Facebook Pages and Instagram Business accounts. Built with Laravel, it's designed to work on shared hosting without Redis or background workers.
+**HyperBit Social** is a self-hostable Buffer alternative that lets you schedule and publish posts to Facebook Pages, Instagram Business accounts, and YouTube channels. Built with Laravel, it's designed to work on shared hosting without Redis or background workers.
 
 > 📸 **Screenshots coming soon** - See the [demo](#) or deploy your own instance.
 
 ## Features
 
 - 📅 **Schedule Posts** - Plan content in advance with timezone support
-- 📱 **Multi-Platform** - Publish to Facebook Pages and Instagram
+- 📱 **Multi-Platform** - Publish to Facebook Pages, Instagram, and YouTube
 - 🖼️ **Image Support** - Upload and schedule visual content
+- 🎬 **Video Support** - Upload videos for YouTube (resumable upload)
 - ⚡ **Instant Publish** - Post immediately when needed
 - 🔐 **Encrypted Tokens** - Access tokens encrypted at rest
 - 🌐 **Bilingual** - Spanish and English interface
@@ -44,7 +46,7 @@
 - **Backend**: Laravel 12, PHP 8.2+
 - **Database**: MySQL/MariaDB (or SQLite for development)
 - **Frontend**: Tailwind CSS 4, Alpine.js
-- **API**: Meta Graph API v22.0
+- **API**: Meta Graph API v22.0, YouTube Data API v3
 
 ## Quick Start
 
@@ -158,6 +160,65 @@ Before App Review, only users with roles on your app can log in:
 1. Go to **Roles** → **Roles**
 2. Add testers with their Facebook account
 
+## YouTube / Google Setup
+
+HyperBit Social publishes to YouTube via the YouTube Data API v3 using plain HTTP (Laravel Http client) and Google’s resumable upload protocol. No Google PHP SDK is required.
+
+### 1. Create a Google Cloud project
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Create a project (or select an existing one)
+3. Enable **YouTube Data API v3** under APIs & Services → Library
+
+### 2. Configure the OAuth consent screen
+
+1. APIs & Services → **OAuth consent screen**
+2. Choose External (or Internal for Workspace-only)
+3. Add app name, support email, and authorized domains
+4. Add scopes:
+   - `https://www.googleapis.com/auth/youtube.upload`
+   - `https://www.googleapis.com/auth/youtube.readonly`
+5. Add test users while the app is in Testing
+
+### 3. Create OAuth client credentials
+
+1. APIs & Services → **Credentials** → **Create credentials** → **OAuth client ID**
+2. Application type: **Web application**
+3. Authorized redirect URI (exact):
+
+```
+https://social.hyperbitit.com/auth/google/callback
+```
+
+(Replace the host with your `APP_URL` if different. Local example: `http://localhost:8000/auth/google/callback`.)
+
+4. Copy the **Client ID** and **Client Secret**
+
+### 4. Environment variables
+
+Add to your `.env` (never commit secrets):
+
+```env
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+GOOGLE_REDIRECT_URI=https://social.hyperbitit.com/auth/google/callback
+```
+
+### 5. Connect a channel
+
+1. Log in to HyperBit Social
+2. Go to **Accounts** → **Connect YouTube**
+3. Grant offline access (refresh token) when prompted
+
+### Important notes
+
+- Access and refresh tokens are stored **encrypted** (same pattern as Meta tokens)
+- Access tokens are refreshed automatically before publish
+- YouTube posts **require a video**; text/image-only posts are rejected
+- Uploads run via the scheduler (`posts:publish-due`) to avoid shared hosting timeouts
+- **Quota**: daily YouTube API quota — exceeded quota returns a clear error
+- **Unverified Google API projects**: uploaded videos are **forced to private** until Google completes the API audit
+
 ## Deployment
 
 ### Shared Hosting (Hostinger)
@@ -194,6 +255,11 @@ META_APP_SECRET=your_secret_here
 META_LOGIN_CONFIG_ID=your_login_config_id
 META_REDIRECT_URI=https://social.hyperbitit.com/auth/facebook/callback
 META_GRAPH_VERSION=v22.0
+
+# Google / YouTube
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+GOOGLE_REDIRECT_URI=https://social.hyperbitit.com/auth/google/callback
 ```
 
 ### Cron Line
@@ -206,7 +272,8 @@ META_GRAPH_VERSION=v22.0
 
 | Setting | URL |
 |---------|-----|
-| OAuth Redirect URI | `https://social.hyperbitit.com/auth/facebook/callback` |
+| Meta OAuth Redirect URI | `https://social.hyperbitit.com/auth/facebook/callback` |
+| Google OAuth Redirect URI | `https://social.hyperbitit.com/auth/google/callback` |
 | Data Deletion Callback | `https://social.hyperbitit.com/api/meta/data-deletion` |
 | Privacy Policy | `https://social.hyperbitit.com/privacy` |
 | Terms of Service | `https://social.hyperbitit.com/terms` |
@@ -240,6 +307,7 @@ See [docs/API.md](docs/API.md) for complete documentation with examples.
 ## Roadmap
 
 - [x] **REST API** - Programmatic access for automation
+- [x] **YouTube Support** - Upload videos via YouTube Data API v3
 - [ ] **Threads Support** - Publish to Threads (API in development)
 - [ ] **Team Support** - Multiple users per organization
 - [ ] **Hosted Plans** - Managed hosting with billing
@@ -267,13 +335,13 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 ## En Español
 
-**HyperBit Social** es un programador de redes sociales de código abierto para Facebook e Instagram. Alternativa auto-hospedable a Buffer.
+**HyperBit Social** es un programador de redes sociales de código abierto para Facebook, Instagram y YouTube. Alternativa auto-hospedable a Buffer.
 
 ### Características
 
 - 📅 Programa posts con anticipación
-- 📱 Publica en Facebook Pages e Instagram
-- 🖼️ Soporte para imágenes
+- 📱 Publica en Facebook Pages, Instagram y YouTube
+- 🖼️ Soporte para imágenes y vídeo
 - 🔐 Tokens encriptados
 - 🌐 Interfaz en español e inglés
 - 🚀 Funciona en hosting compartido
