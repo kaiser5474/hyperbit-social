@@ -34,6 +34,12 @@ class Post extends Model
         'media_path',
         'media_type',
         'media_url',
+        'video_path',
+        'video_type',
+        'video_url',
+        'youtube_title',
+        'youtube_privacy',
+        'youtube_tags',
         'scheduled_at',
         'timezone',
         'status',
@@ -48,6 +54,7 @@ class Post extends Model
             'scheduled_at' => 'datetime',
             'published_at' => 'datetime',
             'last_retry_at' => 'datetime',
+            'youtube_tags' => 'array',
         ];
     }
 
@@ -133,6 +140,11 @@ class Post extends Model
         return ! empty($this->media_path);
     }
 
+    public function hasVideo(): bool
+    {
+        return ! empty($this->video_path);
+    }
+
     public function getPublicMediaUrl(): ?string
     {
         if (! $this->hasMedia()) {
@@ -140,6 +152,26 @@ class Post extends Model
         }
 
         return $this->media_url ?: url('storage/'.$this->media_path);
+    }
+
+    public function getPublicVideoUrl(): ?string
+    {
+        if (! $this->hasVideo()) {
+            return null;
+        }
+
+        return $this->video_url ?: url('storage/'.$this->video_path);
+    }
+
+    public function getYouTubeTitle(): string
+    {
+        if (! empty($this->youtube_title)) {
+            return $this->youtube_title;
+        }
+
+        $firstLine = strtok($this->content, "\n");
+
+        return mb_substr(trim($firstLine), 0, 100);
     }
 
     public function markAsPublishing(): void

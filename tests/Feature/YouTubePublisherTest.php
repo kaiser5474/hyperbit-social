@@ -1,0 +1,304 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Post;
+use App\Models\PostChannel;
+use App\Models\SocialAccount;
+use App\Models\User;
+use App\Services\Publishers\YouTubePublisher;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class YouTubePublisherTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'google.client_id' => 'test-client-id',
+            'google.client_secret' => 'test-client-secret',
+            'google.redirect_uri' => 'https://social.hyperbitit.com/auth/google/callback',
+        ]);
+    }
+
+    protected function createVideoOnDisk(): string
+    {
+        Storage::fake('public');
+        $path = 'posts/videos/test-video.mp4';
+        Storage::disk('public')->put($path, str_repeat('v', 1024));
+
+        return $path;
+    }
+
+    public function test_publishes_video_to_youtube_with_permalink(): void
+    {
+        $videoPath = $this->createVideoOnDisk();
+
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'oauth2.googleapis.com/token')) {
+                return Http::response([
+                    'access_token' => 'fresh-access-token',
+                    'expires_in' => 3600,
+                ]);
+            }
+
+            if (str_contains($url, 'upload/youtube/v3/videos') && $request->method() === 'POST') {
+                return Http::response([], 200, [
+                    'Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=session123',
+                ]);
+            }
+
+            if (str_contains($url, 'upload_id=session123') && $request->method() === 'PUT') {
+                return Http::response(['id' => 'yt_video_abc123']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected']], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->subMinute(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+            'content' => "My Video Title\nDescription body",
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(YouTubePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertSame('yt_video_abc123', $result->platformPostId);
+        $this->assertSame('https://www.youtube.com/watch?v=yt_video_abc123', $result->permalink);
+    }
+
+    public function test_fails_without_video(): void
+    {
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+        $post = Post::factory()->create(['user_id' => $user->id]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(YouTubePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertFalse($result->success);
+        $this->assertSame('VIDEO_REQUIRED', $result->errorCode);
+    }
+
+    public function test_handles_quota_exceeded(): void
+    {
+        $videoPath = $this->createVideoOnDisk();
+
+        Http::fake([
+            'www.googleapis.com/upload/youtube/v3/videos*' => Http::response([
+                'error' => [
+                    'code' => 403,
+                    'message' => 'The request cannot be completed because you have exceeded your quota.',
+                    'errors' => [
+                        ['reason' => 'quotaExceeded', 'domain' => 'youtube.quota'],
+                    ],
+                ],
+            ], 403),
+        ]);
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(YouTubePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertFalse($result->success);
+        $this->assertSame('quotaExceeded', $result->errorCode);
+        $this->assertStringContainsString('quota', strtolower($result->errorMessage));
+    }
+
+    public function test_handles_invalid_refresh_token(): void
+    {
+        $videoPath = $this->createVideoOnDisk();
+
+        Http::fake([
+            'oauth2.googleapis.com/token' => Http::response([
+                'error' => 'invalid_grant',
+                'error_description' => 'Token has been expired or revoked.',
+            ], 400),
+        ]);
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->subMinute(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(YouTubePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertFalse($result->success);
+        $this->assertTrue(
+            str_contains(strtolower($result->errorMessage), 'reconnect')
+            || str_contains(strtolower($result->errorMessage), 'reconect')
+        );
+    }
+
+    public function test_only_supports_youtube_accounts(): void
+    {
+        $ytAccount = SocialAccount::factory()->youtube()->make();
+        $fbAccount = SocialAccount::factory()->facebookPage()->make();
+
+        $publisher = app(YouTubePublisher::class);
+
+        $this->assertTrue($publisher->supports($ytAccount));
+        $this->assertFalse($publisher->supports($fbAccount));
+    }
+
+    public function test_store_requires_video_when_youtube_selected(): void
+    {
+        $user = User::factory()->create();
+        $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+
+        $response = $this->actingAs($user)->post(route('posts.store'), [
+            'content' => 'Test post without video',
+            'channels' => [$ytAccount->id],
+            'action' => 'schedule',
+            'scheduled_at' => now()->addDay()->format('Y-m-d\TH:i'),
+            'timezone' => 'America/New_York',
+        ]);
+
+        $response->assertSessionHasErrors('video');
+        $this->assertStringContainsString(
+            'YouTube',
+            session('errors')->first('video')
+        );
+    }
+
+    public function test_store_allows_youtube_with_video(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+
+        $response = $this->actingAs($user)->post(route('posts.store'), [
+            'content' => "My Title\nDescription",
+            'channels' => [$ytAccount->id],
+            'action' => 'schedule',
+            'scheduled_at' => now()->addDay()->format('Y-m-d\TH:i'),
+            'timezone' => 'America/New_York',
+            'video' => UploadedFile::fake()->create('clip.mp4', 1024, 'video/mp4'),
+            'youtube_privacy' => 'unlisted',
+            'youtube_tags' => 'one, two',
+        ]);
+
+        $response->assertSessionDoesntHaveErrors('video');
+        $response->assertRedirect(route('posts.index'));
+
+        $post = Post::where('user_id', $user->id)->first();
+        $this->assertNotNull($post);
+        $this->assertNotNull($post->video_path);
+        $this->assertSame('unlisted', $post->youtube_privacy);
+        $this->assertSame(['one', 'two'], $post->youtube_tags);
+    }
+
+    public function test_api_requires_video_for_youtube(): void
+    {
+        $user = User::factory()->create();
+        $plainToken = \App\Models\PersonalAccessToken::generateToken();
+        $user->apiTokens()->create([
+            'name' => 'Test',
+            'token' => \App\Models\PersonalAccessToken::hashToken($plainToken),
+        ]);
+
+        $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer '.$plainToken,
+        ])->postJson('/api/v1/posts', [
+            'content' => 'API post without video',
+            'channel_ids' => [$ytAccount->id],
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['video']);
+    }
+
+    public function test_api_queues_youtube_publish_now(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $plainToken = \App\Models\PersonalAccessToken::generateToken();
+        $user->apiTokens()->create([
+            'name' => 'Test',
+            'token' => \App\Models\PersonalAccessToken::hashToken($plainToken),
+        ]);
+
+        $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer '.$plainToken,
+        ])->post('/api/v1/posts', [
+            'content' => "Queued Title\nBody",
+            'channel_ids' => [$ytAccount->id],
+            'video' => UploadedFile::fake()->create('clip.mp4', 512, 'video/mp4'),
+            'youtube_title' => 'API YouTube Title',
+            'youtube_privacy' => 'private',
+        ]);
+
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.status', 'scheduled');
+
+        $post = Post::where('user_id', $user->id)->first();
+        $this->assertSame(Post::STATUS_SCHEDULED, $post->status);
+        $this->assertSame('API YouTube Title', $post->youtube_title);
+        $this->assertSame('private', $post->youtube_privacy);
+        $this->assertNotNull($post->video_path);
+    }
+
+    public function test_title_defaults_from_first_line_of_content(): void
+    {
+        $post = Post::factory()->make([
+            'content' => "Hello World Title\nMore description here",
+            'youtube_title' => null,
+        ]);
+
+        $this->assertSame('Hello World Title', $post->getYouTubeTitle());
+    }
+}

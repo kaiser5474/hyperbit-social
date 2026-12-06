@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\SocialAccount;
 use App\Services\AvatarService;
+use App\Services\Google\GoogleApiException;
+use App\Services\Google\GoogleOAuthClient;
 use App\Services\Meta\MetaApiException;
 use App\Services\Meta\MetaGraphClient;
 use Illuminate\Http\RedirectResponse;
@@ -15,6 +17,7 @@ class AccountController extends Controller
 {
     public function __construct(
         protected MetaGraphClient $client,
+        protected GoogleOAuthClient $googleClient,
         protected AvatarService $avatarService
     ) {}
 
@@ -311,6 +314,10 @@ class AccountController extends Controller
 
         $user = auth()->user();
 
+        if ($account->isYouTube()) {
+            return $this->refreshYouTube($account);
+        }
+
         if (! $user->facebook_token || $user->facebook_token_expires_at?->isPast()) {
             return redirect()->route('auth.facebook')
                 ->with('info', __('Please log in with Facebook again to refresh tokens.'));
@@ -356,6 +363,31 @@ class AccountController extends Controller
                 'account_id' => $account->id,
                 'error' => $e->getMessage(),
             ]);
+
+            return redirect()->route('accounts.index')
+                ->with('error', $e->getUserFriendlyMessage());
+        }
+    }
+
+    protected function refreshYouTube(SocialAccount $account): RedirectResponse
+    {
+        if (! $account->refresh_token) {
+            return redirect()->route('auth.google')
+                ->with('info', __('Please reconnect your YouTube channel to refresh the token.'));
+        }
+
+        try {
+            $this->googleClient->ensureValidAccessToken($account);
+
+            return redirect()->route('accounts.index')
+                ->with('success', __(':name token has been refreshed.', ['name' => $account->platform_name]));
+        } catch (GoogleApiException $e) {
+            Log::error('Failed to refresh YouTube token', [
+                'account_id' => $account->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $account->markError($e->getUserFriendlyMessage());
 
             return redirect()->route('accounts.index')
                 ->with('error', $e->getUserFriendlyMessage());

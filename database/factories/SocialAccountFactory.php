@@ -42,6 +42,16 @@ class SocialAccountFactory extends Factory
         ]);
     }
 
+    public function youtube(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'platform' => SocialAccount::PLATFORM_YOUTUBE,
+            'platform_name' => $this->faker->company().' YouTube',
+            'refresh_token' => $this->faker->sha256(),
+            'token_expires_at' => now()->addHour(),
+        ]);
+    }
+
     public function inactive(): static
     {
         return $this->state(fn (array $attributes) => [

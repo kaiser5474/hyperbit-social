@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesPostChannels;
+use App\Http\Requests\Concerns\ValidatesYouTubeVideo;
 use App\Models\SocialAccount;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -10,6 +11,7 @@ use Illuminate\Validation\Validator;
 class UpdatePostRequest extends FormRequest
 {
     use NormalizesPostChannels;
+    use ValidatesYouTubeVideo;
 
     public function authorize(): bool
     {
@@ -22,10 +24,15 @@ class UpdatePostRequest extends FormRequest
             'content' => ['required', 'string', 'max:63206'],
             'media' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
             'remove_media' => ['nullable', 'boolean'],
+            'video' => ['nullable', 'file', 'mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm,video/x-matroska', 'max:102400'],
+            'remove_video' => ['nullable', 'boolean'],
             'channels' => ['required', 'array', 'min:1'],
             'channels.*' => ['required', 'integer', 'exists:social_accounts,id'],
             'scheduled_at' => ['nullable', 'date', 'after:now'],
             'timezone' => ['nullable', 'string', 'timezone'],
+            'youtube_title' => ['nullable', 'string', 'max:100'],
+            'youtube_privacy' => ['nullable', 'in:public,unlisted,private'],
+            'youtube_tags' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -36,6 +43,8 @@ class UpdatePostRequest extends FormRequest
             'content.max' => __('Post content is too long.'),
             'media.mimes' => __('Please upload a valid image (JPG, PNG, or GIF).'),
             'media.max' => __('Image must be less than 10MB.'),
+            'video.mimetypes' => __('Please upload a valid video (MP4, MOV, AVI, WebM, or MKV).'),
+            'video.max' => __('Video must be less than 100MB (shared hosting upload limit).'),
             'channels.required' => __('Please select at least one channel.'),
             'channels.min' => __('Please select at least one channel.'),
             'scheduled_at.after' => __('Scheduled time must be in the future.'),
@@ -45,6 +54,10 @@ class UpdatePostRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->normalizeChannels();
+
+        if (! $this->filled('youtube_privacy')) {
+            $this->merge(['youtube_privacy' => 'public']);
+        }
     }
 
     public function after(): array
@@ -52,6 +65,7 @@ class UpdatePostRequest extends FormRequest
         return [
             function (Validator $validator) {
                 $this->validateInstagramRequiresImage($validator);
+                $this->validateYouTubeFields($validator);
             },
         ];
     }
@@ -88,5 +102,39 @@ class UpdatePostRequest extends FormRequest
                 __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.')
             );
         }
+    }
+
+    protected function validateYouTubeFields(Validator $validator): void
+    {
+        $channelIds = $this->input('channels', []);
+        $post = $this->route('post');
+        $existingVideo = $post?->video_path;
+        $removingVideo = $this->boolean('remove_video');
+        $uploadingNew = $this->hasFile('video');
+        $willHaveVideo = ($existingVideo && ! $removingVideo) || $uploadingNew;
+
+        $this->validateYouTubeRequiresVideo($validator, $channelIds, (bool) $willHaveVideo, 'video');
+        $this->validateYouTubeTitle($validator, $channelIds);
+        $this->validateYouTubePrivacy($validator, $channelIds);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function parsedYouTubeTags(): array
+    {
+        $raw = $this->input('youtube_tags', '');
+
+        if (! is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+
+        return collect(explode(',', $raw))
+            ->map(fn ($tag) => trim($tag))
+            ->filter()
+            ->unique()
+            ->take(15)
+            ->values()
+            ->all();
     }
 }

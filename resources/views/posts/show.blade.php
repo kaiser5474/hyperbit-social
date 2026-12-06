@@ -30,6 +30,26 @@
                 </div>
             @endif
 
+            @if($post->hasVideo())
+                <div class="mt-4">
+                    <video
+                        src="{{ $post->getPublicVideoUrl() }}"
+                        class="max-h-96 w-auto rounded-lg"
+                        controls
+                        preload="metadata"
+                    ></video>
+                    @if($post->youtube_title)
+                        <p class="mt-2 text-sm text-gray-600">
+                            <span class="font-medium">{{ __('YouTube title') }}:</span> {{ $post->youtube_title }}
+                            @if($post->youtube_privacy)
+                                · {{ ucfirst($post->youtube_privacy) }}
+                            @endif
+                        </p>
+                    @endif
+                    <p class="mt-1 text-xs text-amber-700">{{ __('Videos from unverified Google API projects are forced to private until Google completes the API audit.') }}</p>
+                </div>
+            @endif
+
             <div class="mt-6 pt-4 border-t border-gray-200 text-sm text-gray-500">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <span>{{ __('Created') }}: {{ $post->created_at->timezone(auth()->user()->timezone ?? config('app.timezone'))->translatedFormat('j M Y, g:i A') }}</span>
@@ -50,16 +70,8 @@
                             @if($postChannel->socialAccount->avatar_url)
                                 <img src="{{ $postChannel->socialAccount->avatar_url }}" alt="" width="40" height="40" class="w-10 h-10 rounded-full shrink-0" loading="lazy">
                             @else
-                                <div class="w-10 h-10 rounded-full shrink-0 {{ $postChannel->socialAccount->isFacebookPage() ? 'bg-blue-100' : 'bg-pink-100' }} flex items-center justify-center" aria-hidden="true">
-                                    @if($postChannel->socialAccount->isFacebookPage())
-                                        <svg class="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                                        </svg>
-                                    @else
-                                        <svg class="w-5 h-5 text-pink-600" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069z"/>
-                                        </svg>
-                                    @endif
+                                <div class="w-10 h-10 rounded-full shrink-0 {{ $postChannel->socialAccount->isFacebookPage() ? 'bg-blue-100' : ($postChannel->socialAccount->isYouTube() ? 'bg-red-100' : 'bg-pink-100') }} flex items-center justify-center" aria-hidden="true">
+                                    @include('posts.partials.platform-icon', ['account' => $postChannel->socialAccount])
                                 </div>
                             @endif
                             <div class="ml-3 min-w-0">

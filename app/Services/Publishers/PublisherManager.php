@@ -16,11 +16,13 @@ class PublisherManager
         FacebookPagePublisher $facebookPublisher,
         InstagramPublisher $instagramPublisher,
         ThreadsPublisher $threadsPublisher,
+        YouTubePublisher $youTubePublisher,
     ) {
         $this->publishers = [
             $facebookPublisher,
             $instagramPublisher,
             $threadsPublisher,
+            $youTubePublisher,
         ];
     }
 
@@ -55,6 +57,7 @@ class PublisherManager
             SocialAccount::PLATFORM_FACEBOOK_PAGE => 'Facebook Page',
             SocialAccount::PLATFORM_INSTAGRAM_BUSINESS => 'Instagram',
             SocialAccount::PLATFORM_THREADS => 'Threads (Coming Soon)',
+            SocialAccount::PLATFORM_YOUTUBE => 'YouTube',
         ];
     }
 }
