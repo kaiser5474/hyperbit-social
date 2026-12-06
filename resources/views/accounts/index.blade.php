@@ -21,11 +21,9 @@
             </div>
         </div>
 
-        @if(session('info'))
-            <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                {{ session('info') }}
-            </div>
-        @endif
+        <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            {{ __('Videos uploaded from unverified Google API projects are forced to private until Google completes the API audit.') }}
+        </div>
 
         @if($accounts->isEmpty())
             <div class="bg-white rounded-xl border border-gray-200 p-12 text-center">
