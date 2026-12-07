@@ -64,13 +64,13 @@ class UpdatePostRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
-                $this->validateInstagramRequiresImage($validator);
+                $this->validateInstagramRequiresMedia($validator);
                 $this->validateYouTubeFields($validator);
             },
         ];
     }
 
-    protected function validateInstagramRequiresImage(Validator $validator): void
+    protected function validateInstagramRequiresMedia(Validator $validator): void
     {
         if ($validator->errors()->isNotEmpty()) {
             return;
@@ -90,16 +90,21 @@ class UpdatePostRequest extends FormRequest
         }
 
         $post = $this->route('post');
+
         $existingMedia = $post?->media_path;
         $removingMedia = $this->boolean('remove_media');
-        $uploadingNew = $this->hasFile('media');
+        $uploadingNewImage = $this->hasFile('media');
+        $willHaveImage = ($existingMedia && ! $removingMedia) || $uploadingNewImage;
 
-        $willHaveMedia = ($existingMedia && ! $removingMedia) || $uploadingNew;
+        $existingVideo = $post?->video_path;
+        $removingVideo = $this->boolean('remove_video');
+        $uploadingNewVideo = $this->hasFile('video');
+        $willHaveVideo = ($existingVideo && ! $removingVideo) || $uploadingNewVideo;
 
-        if (! $willHaveMedia) {
+        if (! $willHaveImage && ! $willHaveVideo) {
             $validator->errors()->add(
                 'media',
-                __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.')
+                __('Instagram posts require an image or video. Please upload media or deselect the Instagram channel.')
             );
         }
     }

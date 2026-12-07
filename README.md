@@ -34,7 +34,7 @@
 - 📅 **Schedule Posts** - Plan content in advance with timezone support
 - 📱 **Multi-Platform** - Publish to Facebook Pages, Instagram, and YouTube
 - 🖼️ **Image Support** - Upload and schedule visual content
-- 🎬 **Video Support** - Upload videos for YouTube (resumable upload)
+- 🎬 **Video / Reels** - YouTube uploads plus Facebook Page & Instagram Reels
 - ⚡ **Instant Publish** - Post immediately when needed
 - 🔐 **Encrypted Tokens** - Access tokens encrypted at rest
 - 🌐 **Bilingual** - Spanish and English interface

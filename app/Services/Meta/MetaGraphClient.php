@@ -235,6 +235,193 @@ class MetaGraphClient
         return $this->handleResponse($response, 'createInstagramMediaContainer');
     }
 
+    /**
+     * Create an Instagram Reels media container.
+     *
+     * Instagram requires a publicly reachable HTTPS video_url (e.g. /storage/...).
+     */
+    public function createInstagramReelsContainer(
+        string $instagramAccountId,
+        string $accessToken,
+        string $videoUrl,
+        ?string $caption = null,
+        bool $shareToFeed = true
+    ): array {
+        $params = [
+            'access_token' => $accessToken,
+            'media_type' => 'REELS',
+            'video_url' => $videoUrl,
+            'share_to_feed' => $shareToFeed ? 'true' : 'false',
+        ];
+
+        if ($caption) {
+            $params['caption'] = $caption;
+        }
+
+        $response = $this->client()->post("/{$this->version}/{$instagramAccountId}/media", $params);
+
+        return $this->handleResponse($response, 'createInstagramReelsContainer');
+    }
+
+    /**
+     * Publish a Facebook Page Reel via the official video_reels upload flow.
+     *
+     * Prefer a public HTTPS file URL when available (Meta fetches it). Otherwise
+     * upload the local binary to rupload.facebook.com.
+     *
+     * @return array{video_id: string, success?: bool, ...}
+     */
+    public function publishFacebookReel(
+        string $pageId,
+        string $accessToken,
+        string $description,
+        ?string $publicVideoUrl = null,
+        ?string $localVideoPath = null
+    ): array {
+        $session = $this->startFacebookReelUpload($pageId, $accessToken);
+        $videoId = $session['video_id'] ?? null;
+        $uploadUrl = $session['upload_url'] ?? null;
+
+        if (! is_string($videoId) || $videoId === '' || ! is_string($uploadUrl) || $uploadUrl === '') {
+            throw new MetaApiException(
+                'Facebook did not return a video_id/upload_url for the Reel upload session.',
+                500
+            );
+        }
+
+        $this->uploadFacebookReelVideo(
+            $uploadUrl,
+            $accessToken,
+            $publicVideoUrl,
+            $localVideoPath
+        );
+
+        $finish = $this->finishFacebookReelUpload(
+            $pageId,
+            $accessToken,
+            $videoId,
+            $description
+        );
+
+        return array_merge($finish, ['video_id' => $videoId]);
+    }
+
+    /**
+     * @return array{video_id: string, upload_url: string, ...}
+     */
+    public function startFacebookReelUpload(string $pageId, string $accessToken): array
+    {
+        $response = $this->client()->post("/{$this->version}/{$pageId}/video_reels", [
+            'access_token' => $accessToken,
+            'upload_phase' => 'start',
+        ]);
+
+        return $this->handleResponse($response, 'startFacebookReelUpload');
+    }
+
+    public function uploadFacebookReelVideo(
+        string $uploadUrl,
+        string $accessToken,
+        ?string $publicVideoUrl = null,
+        ?string $localVideoPath = null
+    ): array {
+        $headers = [
+            'Authorization' => 'OAuth '.$accessToken,
+        ];
+
+        $request = $this->ruploadClient()->withHeaders($headers);
+
+        if (is_string($publicVideoUrl) && $publicVideoUrl !== '') {
+            $response = $request->withHeaders([
+                'file_url' => $publicVideoUrl,
+            ])->post($uploadUrl);
+        } elseif (is_string($localVideoPath) && $localVideoPath !== '' && is_readable($localVideoPath)) {
+            $fileSize = filesize($localVideoPath);
+            if ($fileSize === false || $fileSize === 0) {
+                throw new MetaApiException('Video file is empty or unreadable.', 400);
+            }
+
+            $binary = file_get_contents($localVideoPath);
+            if ($binary === false) {
+                throw new MetaApiException('Could not read video file for upload.', 400);
+            }
+
+            $response = $request->withHeaders([
+                'offset' => '0',
+                'file_size' => (string) $fileSize,
+                'Content-Type' => 'application/octet-stream',
+            ])->withBody($binary, 'application/octet-stream')->post($uploadUrl);
+        } else {
+            throw new MetaApiException(
+                'A public video URL or a readable local video file is required to upload a Facebook Reel.',
+                400
+            );
+        }
+
+        return $this->handleResponse($response, 'uploadFacebookReelVideo');
+    }
+
+    public function finishFacebookReelUpload(
+        string $pageId,
+        string $accessToken,
+        string $videoId,
+        ?string $description = null
+    ): array {
+        $params = [
+            'access_token' => $accessToken,
+            'upload_phase' => 'finish',
+            'video_id' => $videoId,
+            'video_state' => 'PUBLISHED',
+        ];
+
+        if ($description !== null && $description !== '') {
+            $params['description'] = $description;
+        }
+
+        $response = $this->client()->post("/{$this->version}/{$pageId}/video_reels", $params);
+
+        return $this->handleResponse($response, 'finishFacebookReelUpload');
+    }
+
+    /**
+     * Optional status poll after finish. Returns Meta's status payload.
+     */
+    public function getFacebookVideoStatus(string $videoId, string $accessToken): array
+    {
+        $response = $this->client()->get("/{$this->version}/{$videoId}", [
+            'access_token' => $accessToken,
+            'fields' => 'status',
+        ]);
+
+        return $this->handleResponse($response, 'getFacebookVideoStatus');
+    }
+
+    protected function ruploadClient(): PendingRequest
+    {
+        return Http::timeout(120)
+            ->connectTimeout(15)
+            ->retry(
+                times: 1,
+                sleepMilliseconds: 200,
+                when: function (?\Throwable $exception): bool {
+                    if ($exception === null) {
+                        return false;
+                    }
+
+                    if ($exception instanceof ConnectionException) {
+                        return true;
+                    }
+
+                    if ($exception instanceof RequestException) {
+                        return $exception->response->serverError();
+                    }
+
+                    return false;
+                },
+                throw: false,
+            );
+    }
+
     public function getInstagramContainerStatus(string $containerId, string $accessToken): array
     {
         $response = $this->client()->get("/{$this->version}/{$containerId}", [

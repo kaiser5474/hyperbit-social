@@ -4,6 +4,7 @@ namespace App\Services\Publishers;
 
 use App\Contracts\PublisherInterface;
 use App\Contracts\PublishResult;
+use App\Models\Post;
 use App\Models\PostChannel;
 use App\Models\SocialAccount;
 use App\Services\Meta\MetaApiException;
@@ -12,10 +13,15 @@ use Illuminate\Support\Facades\Log;
 
 class InstagramPublisher implements PublisherInterface
 {
-    // Keep sync publish short; cron resumes pending containers.
-    protected const MAX_POLL_ATTEMPTS = 3;
+    // Keep sync image publish short; cron resumes pending containers.
+    protected const IMAGE_MAX_POLL_ATTEMPTS = 3;
 
-    protected const POLL_INTERVAL_SECONDS = 2;
+    protected const IMAGE_POLL_INTERVAL_SECONDS = 2;
+
+    // Reels processing often needs longer; stay under a ~360s shared-hosting budget.
+    protected const REELS_MAX_POLL_ATTEMPTS = 48;
+
+    protected const REELS_POLL_INTERVAL_SECONDS = 5;
 
     public function __construct(
         protected MetaGraphClient $client
@@ -31,9 +37,9 @@ class InstagramPublisher implements PublisherInterface
         $post = $postChannel->post;
         $account = $postChannel->socialAccount;
 
-        if (! $post->hasMedia()) {
+        if (! $post->hasVideo() && ! $post->hasMedia()) {
             return PublishResult::failure(
-                __('Instagram requires an image for feed posts.'),
+                __('Instagram requires an image or video.'),
                 'MEDIA_REQUIRED'
             );
         }
@@ -42,6 +48,7 @@ class InstagramPublisher implements PublisherInterface
             $postChannel->markAsPublishing();
 
             $containerId = $postChannel->container_id;
+            $isReel = $post->hasVideo();
 
             if (! $containerId) {
                 $containerResult = $this->createContainer($account, $post);
@@ -49,7 +56,7 @@ class InstagramPublisher implements PublisherInterface
                 $postChannel->setContainer($containerId, 'IN_PROGRESS');
             }
 
-            $status = $this->waitForContainerReady($containerId, $account->access_token);
+            $status = $this->waitForContainerReady($containerId, $account->access_token, $isReel);
 
             if ($status !== 'FINISHED') {
                 if ($status === 'IN_PROGRESS') {
@@ -86,6 +93,7 @@ class InstagramPublisher implements PublisherInterface
                 'account_id' => $account->platform_id,
                 'platform_post_id' => $platformPostId,
                 'permalink' => $permalink,
+                'as_reel' => $isReel,
             ]);
 
             return PublishResult::success($platformPostId, $permalink);
@@ -117,8 +125,27 @@ class InstagramPublisher implements PublisherInterface
         return 'Instagram';
     }
 
-    protected function createContainer(SocialAccount $account, $post): array
+    protected function createContainer(SocialAccount $account, Post $post): array
     {
+        if ($post->hasVideo()) {
+            $videoUrl = $post->getPublicVideoUrl();
+
+            if (! is_string($videoUrl) || $videoUrl === '') {
+                throw new MetaApiException(
+                    'A public HTTPS video URL is required to publish an Instagram Reel.',
+                    400
+                );
+            }
+
+            return $this->client->createInstagramReelsContainer(
+                $account->platform_id,
+                $account->access_token,
+                $videoUrl,
+                $post->content,
+                shareToFeed: true
+            );
+        }
+
         return $this->client->createInstagramMediaContainer(
             $account->platform_id,
             $account->access_token,
@@ -127,9 +154,17 @@ class InstagramPublisher implements PublisherInterface
         );
     }
 
-    protected function waitForContainerReady(string $containerId, string $accessToken): string
+    protected function waitForContainerReady(string $containerId, string $accessToken, bool $isReel): string
     {
-        for ($i = 0; $i < self::MAX_POLL_ATTEMPTS; $i++) {
+        $maxAttempts = $isReel ? self::REELS_MAX_POLL_ATTEMPTS : self::IMAGE_MAX_POLL_ATTEMPTS;
+        $interval = $isReel ? self::REELS_POLL_INTERVAL_SECONDS : self::IMAGE_POLL_INTERVAL_SECONDS;
+
+        // Avoid multi-minute sleeps in the test suite.
+        if (app()->environment('testing')) {
+            $interval = 0;
+        }
+
+        for ($i = 0; $i < $maxAttempts; $i++) {
             $status = $this->client->getInstagramContainerStatus($containerId, $accessToken);
             $statusCode = $status['status_code'] ?? 'UNKNOWN';
 
@@ -137,11 +172,13 @@ class InstagramPublisher implements PublisherInterface
                 return 'FINISHED';
             }
 
-            if (in_array($statusCode, ['ERROR', 'EXPIRED'])) {
+            if (in_array($statusCode, ['ERROR', 'EXPIRED'], true)) {
                 return $statusCode;
             }
 
-            sleep(self::POLL_INTERVAL_SECONDS);
+            if ($interval > 0) {
+                sleep($interval);
+            }
         }
 
         return 'IN_PROGRESS';

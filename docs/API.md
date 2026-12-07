@@ -93,8 +93,8 @@ POST /api/v1/posts
 | `channel_ids` | array | Yes | Array of channel IDs to publish to |
 | `image` | file | No | Image file upload (multipart/form-data). Max 10MB. JPG, PNG, GIF. |
 | `image_url` | string | No | URL of image to download and attach. Max 10MB. JPG, PNG, GIF. |
-| `video` | file | No* | Video file upload (multipart/form-data). Max 100MB. MP4, MOV, WebM, AVI, MKV. *Required for YouTube. |
-| `video_url` | string | No* | URL of video to download and attach. Max 100MB. *Required for YouTube if `video` is not provided. |
+| `video` | file | No* | Video file upload (multipart/form-data). Max 100MB. MP4, MOV, WebM, AVI, MKV. *Required for YouTube. For Facebook Pages and Instagram Business, video is published as a **Reel**. |
+| `video_url` | string | No* | URL of video to download and attach. Max 100MB. *Required for YouTube if `video` is not provided. Also accepted for Facebook/Instagram Reels. |
 | `youtube_title` | string | No | YouTube title (max 100). Defaults to the first line of `content`. |
 | `youtube_privacy` | string | No | `public`, `unlisted`, or `private`. Default: `public`. |
 | `youtube_tags` | array/string | No | Tags as JSON array or comma-separated string (max 15). |
@@ -102,13 +102,24 @@ POST /api/v1/posts
 
 #### Notes
 
-- **Instagram requires an image** — posts without `image` or `image_url` will fail validation
+- **Instagram requires an image or video** — posts without `image`/`image_url` and without `video`/`video_url` will fail validation (`422`)
+- **Facebook/Instagram video = Reel** — when a video is attached, Facebook Pages use the Graph `video_reels` flow and Instagram uses `media_type=REELS` (with `share_to_feed=true`)
+- **Reel recommendations** — vertical **9:16**, about **3–90 seconds**, **MP4 H.264/AAC**. The stored file must be publicly reachable over HTTPS (e.g. `https://your-domain.com/storage/posts/videos/...`); ensure `php artisan storage:link` is in place
 - **YouTube requires a video** — text/image-only posts targeting a YouTube channel will fail validation
 - Either `image` or `image_url` can be provided, not both
 - Either `video` or `video_url` can be provided, not both
 - `scheduled_at` must be in the future
 - YouTube uploads are processed by the scheduler (`posts:publish-due`) to respect shared hosting timeouts
 - Videos from **unverified Google API projects** are forced to **private** until Google completes the API audit
+
+#### Meta permissions (Facebook / Instagram)
+
+Publishing Reels uses the same Meta permissions this app already requests:
+
+- Facebook Page: `pages_manage_posts`, `pages_read_engagement` (plus `pages_show_list` to list Pages)
+- Instagram Business: `instagram_content_publish` (with `instagram_basic` / `business_management` for account linking)
+
+No new OAuth scopes are required for Reels. If those permissions were missing from your Meta Login Configuration, add them there and have users reconnect.
 
 #### Response
 
@@ -182,6 +193,18 @@ curl -X POST https://your-domain.com/api/v1/posts \
     "image_url": "https://example.com/sunset.jpg",
     "scheduled_at": "2026-12-15T18:00:00Z"
   }'
+```
+
+**Schedule a Facebook/Instagram Reel:**
+
+```bash
+curl -X POST https://your-domain.com/api/v1/posts \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -F "content=Behind the scenes #reels" \
+  -F "channel_ids[]=1" \
+  -F "channel_ids[]=2" \
+  -F "video=@/path/to/vertical-reel.mp4" \
+  -F "scheduled_at=2026-12-15T18:00:00Z"
 ```
 
 **Queue a YouTube video upload:**
@@ -329,14 +352,19 @@ All errors follow a consistent format:
 - Text-only posts are supported
 - Maximum content length: 63,206 characters
 - Images must be publicly accessible URLs or uploaded directly
+- **Video posts are published as Reels** via Graph `/{page-id}/video_reels` (`upload_phase=start` → rupload → `finish` with `video_state=PUBLISHED`)
+- Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
+- Permissions: `pages_manage_posts`, `pages_read_engagement`
 
 ### Instagram Business
 
-- **Images are required** — text-only posts will fail validation
+- **An image or video is required** — text-only posts will fail validation
 - Maximum caption length: 2,200 characters
-- Supported formats: JPG, PNG, GIF
-- Maximum image size: 10MB
-- Images are processed asynchronously; `publishing` status indicates processing
+- Supported image formats: JPG, PNG, GIF (max 10MB)
+- **Video posts are published as Reels** (`media_type=REELS`, public HTTPS `video_url`, `share_to_feed=true`)
+- Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
+- Media is processed asynchronously; `publishing` status indicates container processing
+- Permission: `instagram_content_publish`
 
 ### YouTube
 

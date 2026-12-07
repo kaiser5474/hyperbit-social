@@ -148,7 +148,7 @@ class ApiPostsTest extends TestCase
         $response->assertJsonPath('errors.image_url.0', __('Image exceeds 10MB limit.'));
     }
 
-    public function test_instagram_requires_image(): void
+    public function test_instagram_requires_image_or_video(): void
     {
         $account = SocialAccount::factory()->instagram()->create(['user_id' => $this->user->id]);
 
@@ -158,7 +158,30 @@ class ApiPostsTest extends TestCase
         ]);
 
         $response->assertStatus(422);
-        $response->assertJsonPath('errors.image.0', __('Instagram posts require an image.'));
+        $response->assertJsonPath('errors.image.0', __('Instagram posts require an image or video.'));
+    }
+
+    public function test_instagram_accepts_video_without_image(): void
+    {
+        Http::fake([
+            'example.com/*' => Http::response('fake-video-bytes', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $account = SocialAccount::factory()->instagram()->create(['user_id' => $this->user->id]);
+
+        $response = $this->withHeaders($this->apiHeaders())->postJson('/api/v1/posts', [
+            'content' => 'Instagram Reel via API',
+            'channel_ids' => [$account->id],
+            'video_url' => 'https://example.com/reel.mp4',
+            'scheduled_at' => now()->addDay()->toIso8601String(),
+        ]);
+
+        $response->assertCreated();
+        $this->assertDatabaseHas('posts', [
+            'user_id' => $this->user->id,
+            'content' => 'Instagram Reel via API',
+        ]);
+        $this->assertNotNull(Post::where('user_id', $this->user->id)->latest('id')->first()->video_path);
     }
 
     public function test_instagram_content_length_validation(): void
