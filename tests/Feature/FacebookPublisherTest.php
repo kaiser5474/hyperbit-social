@@ -223,4 +223,91 @@ class FacebookPublisherTest extends TestCase
         $this->assertTrue($publisher->supports($fbAccount));
         $this->assertFalse($publisher->supports($igAccount));
     }
+
+    public function test_publishes_video_as_facebook_reel(): void
+    {
+        Http::fake(function ($request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/video_reels')) {
+                $data = $request->data();
+
+                if (($data['upload_phase'] ?? null) === 'start') {
+                    return Http::response([
+                        'video_id' => 'fb_reel_video_1',
+                        'upload_url' => 'https://rupload.facebook.com/video-upload/v22.0/fb_reel_video_1',
+                    ]);
+                }
+
+                if (($data['upload_phase'] ?? null) === 'finish') {
+                    return Http::response([
+                        'success' => true,
+                    ]);
+                }
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, 'rupload.facebook.com')) {
+                $headers = array_change_key_case($request->headers(), CASE_LOWER);
+                $fileUrl = $headers['file_url'][0] ?? null;
+
+                if ($fileUrl !== 'https://example.com/storage/posts/videos/test-video.mp4') {
+                    return Http::response(['error' => ['message' => 'Unexpected file_url', 'code' => 1]], 500);
+                }
+
+                if (! str_starts_with($headers['authorization'][0] ?? '', 'OAuth ')) {
+                    return Http::response(['error' => ['message' => 'Missing OAuth header', 'code' => 1]], 500);
+                }
+
+                return Http::response(['success' => true]);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'fb_reel_video_1')) {
+                return Http::response([
+                    'permalink_url' => 'https://www.facebook.com/reel/fb_reel_video_1',
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request: '.$url, 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'content' => 'Facebook Reel caption',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(FacebookPagePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertSame('fb_reel_video_1', $result->platformPostId);
+        $this->assertSame('https://www.facebook.com/reel/fb_reel_video_1', $result->permalink);
+
+        Http::assertSent(function ($request) {
+            return $request->method() === 'POST'
+                && str_contains($request->url(), '/video_reels')
+                && ($request->data()['upload_phase'] ?? null) === 'start';
+        });
+
+        Http::assertSent(function ($request) {
+            return $request->method() === 'POST'
+                && str_contains($request->url(), 'rupload.facebook.com');
+        });
+
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return $request->method() === 'POST'
+                && str_contains($request->url(), '/video_reels')
+                && ($data['upload_phase'] ?? null) === 'finish'
+                && ($data['video_state'] ?? null) === 'PUBLISHED'
+                && ($data['video_id'] ?? null) === 'fb_reel_video_1'
+                && ($data['description'] ?? null) === 'Facebook Reel caption';
+        });
+    }
 }

@@ -4,11 +4,13 @@ namespace App\Services\Publishers;
 
 use App\Contracts\PublisherInterface;
 use App\Contracts\PublishResult;
+use App\Models\Post;
 use App\Models\PostChannel;
 use App\Models\SocialAccount;
 use App\Services\Meta\MetaApiException;
 use App\Services\Meta\MetaGraphClient;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class FacebookPagePublisher implements PublisherInterface
 {
@@ -29,23 +31,37 @@ class FacebookPagePublisher implements PublisherInterface
         try {
             $postChannel->markAsPublishing();
 
-            if ($post->hasMedia()) {
+            if ($post->hasVideo()) {
+                $result = $this->publishWithReel($account, $post);
+                $platformPostId = $result['video_id'] ?? null;
+
+                if (! is_string($platformPostId) || $platformPostId === '') {
+                    return PublishResult::failure('No video ID returned from Facebook Reel publish');
+                }
+
+                $permalink = $this->client->getPostPermalink($platformPostId, $account->access_token)
+                    ?: 'https://www.facebook.com/reel/'.$platformPostId;
+            } elseif ($post->hasMedia()) {
                 $result = $this->publishWithPhoto($account, $post->content, $post->getPublicMediaUrl());
                 $platformPostId = $this->facebookFeedPostId($result, requireFeedStory: true);
+
+                if (! $platformPostId) {
+                    return PublishResult::failure(
+                        __('Facebook uploaded the photo but did not create a public Page feed post.')
+                    );
+                }
+
+                $permalink = $this->client->getPostPermalink($platformPostId, $account->access_token);
             } else {
                 $result = $this->publishText($account, $post->content);
                 $platformPostId = $this->facebookFeedPostId($result, requireFeedStory: false);
-            }
 
-            if (! $platformPostId) {
-                return PublishResult::failure(
-                    $post->hasMedia()
-                        ? __('Facebook uploaded the photo but did not create a public Page feed post.')
-                        : 'No post ID returned from Facebook'
-                );
-            }
+                if (! $platformPostId) {
+                    return PublishResult::failure('No post ID returned from Facebook');
+                }
 
-            $permalink = $this->client->getPostPermalink($platformPostId, $account->access_token);
+                $permalink = $this->client->getPostPermalink($platformPostId, $account->access_token);
+            }
 
             $account->markAsUsed();
 
@@ -53,6 +69,7 @@ class FacebookPagePublisher implements PublisherInterface
                 'post_id' => $post->id,
                 'page_id' => $account->platform_id,
                 'platform_post_id' => $platformPostId,
+                'as_reel' => $post->hasVideo(),
             ]);
 
             return PublishResult::success($platformPostId, $permalink);
@@ -130,6 +147,44 @@ class FacebookPagePublisher implements PublisherInterface
             'id' => $feed['id'] ?? $photoId,
             'post_id' => $feed['id'] ?? $feed['post_id'] ?? null,
         ];
+    }
+
+    protected function publishWithReel(SocialAccount $account, Post $post): array
+    {
+        $publicUrl = $post->getPublicVideoUrl();
+        $localPath = $this->resolveLocalVideoPath($post->video_path);
+
+        if ((! is_string($publicUrl) || $publicUrl === '') && $localPath === null) {
+            throw new MetaApiException(
+                'Video file not found for Facebook Reel publish. Please re-upload the video.',
+                400
+            );
+        }
+
+        return $this->client->publishFacebookReel(
+            $account->platform_id,
+            $account->access_token,
+            $post->content,
+            $publicUrl,
+            $localPath
+        );
+    }
+
+    protected function resolveLocalVideoPath(?string $videoPath): ?string
+    {
+        if (! $videoPath) {
+            return null;
+        }
+
+        $fullPath = Storage::disk('public')->path($videoPath);
+
+        if (is_readable($fullPath)) {
+            return $fullPath;
+        }
+
+        $alt = storage_path('app/public/'.$videoPath);
+
+        return is_readable($alt) ? $alt : null;
     }
 
     /**

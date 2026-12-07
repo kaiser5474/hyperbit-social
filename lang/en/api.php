@@ -42,7 +42,7 @@ return [
     'only_scheduled_cancel' => 'Only scheduled posts can be cancelled.',
 
     // Validation
-    'instagram_requires_image' => 'Instagram posts require an image.',
+    'instagram_requires_image' => 'Instagram posts require an image or video.',
     'instagram_caption_limit' => 'Instagram captions cannot exceed 2,200 characters.',
     'youtube_requires_video' => 'YouTube posts require a video. Text or image-only posts cannot target a YouTube channel.',
     'scheduled_time_future' => 'Scheduled time must be in the future.',

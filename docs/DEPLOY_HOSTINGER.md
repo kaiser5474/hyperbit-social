@@ -187,6 +187,8 @@ Business-type Meta Apps require a **Login Configuration** instead of passing sco
    - `instagram_basic`
    - `instagram_content_publish`
    - `business_management`
+   
+   These same permissions cover **Facebook Page Reels** and **Instagram Reels** (no extra `publish_video` scope is required for the `video_reels` / IG Reels flow).
 5. Save and copy the **Configuration ID**
 6. Add to your `.env`:
    ```env

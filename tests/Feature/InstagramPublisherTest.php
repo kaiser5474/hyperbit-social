@@ -61,7 +61,7 @@ class InstagramPublisherTest extends TestCase
         $this->assertSame('https://www.instagram.com/p/SHORTCODE123/', $result->permalink);
     }
 
-    public function test_fails_without_image(): void
+    public function test_fails_without_image_or_video(): void
     {
         $user = User::factory()->create();
         $account = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
@@ -76,6 +76,101 @@ class InstagramPublisherTest extends TestCase
 
         $this->assertFalse($result->success);
         $this->assertEquals('MEDIA_REQUIRED', $result->errorCode);
+    }
+
+    public function test_publishes_reel_with_polling_then_publish(): void
+    {
+        $pollCount = 0;
+
+        Http::fake(function (Request $request) use (&$pollCount) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/media_publish')) {
+                return Http::response(['id' => 'ig_reel_999']);
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, '/media')) {
+                $data = $request->data();
+
+                if (($data['media_type'] ?? null) !== 'REELS') {
+                    return Http::response(['error' => ['message' => 'Expected REELS container', 'code' => 1]], 500);
+                }
+
+                if (($data['video_url'] ?? null) !== 'https://example.com/storage/posts/videos/test-video.mp4') {
+                    return Http::response(['error' => ['message' => 'Unexpected video_url', 'code' => 1]], 500);
+                }
+
+                if (($data['share_to_feed'] ?? null) !== 'true') {
+                    return Http::response(['error' => ['message' => 'share_to_feed required', 'code' => 1]], 500);
+                }
+
+                return Http::response(['id' => 'reel_container_1']);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'ig_reel_999')) {
+                return Http::response(['permalink' => 'https://www.instagram.com/reel/REELCODE/']);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'reel_container_1')) {
+                $pollCount++;
+
+                return Http::response([
+                    'status_code' => $pollCount === 1 ? 'IN_PROGRESS' : 'FINISHED',
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request', 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'content' => 'Reel caption',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(InstagramPublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertSame('ig_reel_999', $result->platformPostId);
+        $this->assertSame('https://www.instagram.com/reel/REELCODE/', $result->permalink);
+        $this->assertGreaterThanOrEqual(2, $pollCount);
+    }
+
+    public function test_reel_container_error_fails(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/media')) {
+                return Http::response(['id' => 'reel_container_err']);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'reel_container_err')) {
+                return Http::response(['status_code' => 'ERROR']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request', 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create(['user_id' => $user->id]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(InstagramPublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertFalse($result->success);
+        $this->assertSame('CONTAINER_ERROR', $result->errorCode);
     }
 
     public function test_handles_container_processing_error(): void
@@ -216,7 +311,7 @@ class InstagramPublisherTest extends TestCase
         $this->assertStringContainsString('instagram_content_publish', $result->errorMessage);
     }
 
-    public function test_store_requires_image_when_instagram_selected(): void
+    public function test_store_requires_image_or_video_when_instagram_selected(): void
     {
         $user = User::factory()->create();
         $igAccount = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
@@ -234,6 +329,26 @@ class InstagramPublisherTest extends TestCase
             'Instagram',
             session('errors')->first('media')
         );
+    }
+
+    public function test_store_allows_instagram_with_video_only(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $igAccount = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
+
+        $response = $this->actingAs($user)->post(route('posts.store'), [
+            'content' => 'Test Reel for Instagram',
+            'channels' => [$igAccount->id],
+            'action' => 'schedule',
+            'scheduled_at' => now()->addDay()->format('Y-m-d\TH:i'),
+            'timezone' => 'America/New_York',
+            'video' => UploadedFile::fake()->create('reel.mp4', 2048, 'video/mp4'),
+        ]);
+
+        $response->assertSessionDoesntHaveErrors('media');
+        $response->assertRedirect(route('posts.index'));
     }
 
     public function test_store_allows_no_image_when_only_facebook_selected(): void
@@ -321,5 +436,21 @@ class InstagramPublisherTest extends TestCase
         ]);
 
         $response->assertSessionHasErrors('media');
+    }
+
+    public function test_update_allows_instagram_when_post_has_existing_video(): void
+    {
+        $user = User::factory()->create();
+        $igAccount = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create(['user_id' => $user->id]);
+        $post->channels()->attach($igAccount->id, ['status' => 'pending']);
+
+        $response = $this->actingAs($user)->put(route('posts.update', $post), [
+            'content' => 'Updated post with existing video',
+            'channels' => [$igAccount->id],
+            'timezone' => 'America/New_York',
+        ]);
+
+        $response->assertSessionDoesntHaveErrors('media');
     }
 }

@@ -28,19 +28,19 @@
                 @enderror
             </div>
 
-            <div class="bg-white rounded-xl border p-6 mb-6" :class="instagramImageError ? 'border-red-400' : 'border-gray-200'" x-ref="mediaSection">
+            <div class="bg-white rounded-xl border p-6 mb-6" :class="instagramMediaError ? 'border-red-400' : 'border-gray-200'" x-ref="mediaSection">
                 <label class="block text-sm font-medium text-gray-700 mb-2">
                     {{ __('Image') }}
-                    <span x-show="hasInstagramSelected" x-cloak class="text-red-500">*</span>
+                    <span x-show="needsMediaForInstagram" x-cloak class="text-red-500">*</span>
                 </label>
 
                 @if($post->hasMedia())
                     <div class="mb-4" x-show="!removeMedia && !newImagePreview">
                         <img src="{{ $post->getPublicMediaUrl() }}" alt="" class="max-h-64 rounded-lg">
-                        <label class="flex items-center mt-2" :class="hasInstagramSelected ? 'opacity-50 pointer-events-none' : ''">
-                            <input type="checkbox" name="remove_media" value="1" class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" x-model="removeMedia" :disabled="hasInstagramSelected && !newImagePreview">
+                        <label class="flex items-center mt-2" :class="hasInstagramSelected && !willHaveVideo ? 'opacity-50 pointer-events-none' : ''">
+                            <input type="checkbox" name="remove_media" value="1" class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" x-model="removeMedia" :disabled="hasInstagramSelected && !willHaveVideo && !newImagePreview">
                             <span class="ml-2 text-sm text-red-600">{{ __('Remove current image') }}</span>
-                            <span x-show="hasInstagramSelected" x-cloak class="ml-2 text-xs text-gray-500">({{ __('Disabled: Instagram requires an image') }})</span>
+                            <span x-show="hasInstagramSelected && !willHaveVideo" x-cloak class="ml-2 text-xs text-gray-500">({{ __('Disabled: Instagram requires an image or video') }})</span>
                         </label>
                     </div>
                 @endif
@@ -54,7 +54,7 @@
                     </button>
                 </div>
 
-                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="instagramImageError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!newImagePreview">
+                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="instagramMediaError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!newImagePreview">
                     <div class="space-y-1 text-center">
                         <div class="flex text-sm text-gray-600">
                             <label class="relative cursor-pointer bg-white rounded-md font-medium text-indigo-600 hover:text-indigo-500">
@@ -65,25 +65,25 @@
                         <p class="text-xs text-gray-500">{{ __('PNG, JPG, GIF up to 10MB') }}</p>
                     </div>
                 </div>
-                <p x-show="instagramImageError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
-                    {{ __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.') }}
+                <p x-show="instagramMediaError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
+                    {{ __('Instagram posts require an image or video. Please upload media or deselect the Instagram channel.') }}
                 </p>
                 @error('media')
-                    <p class="mt-1 text-sm text-red-600" x-show="!instagramImageError">{{ $message }}</p>
+                    <p class="mt-1 text-sm text-red-600" x-show="!instagramMediaError">{{ $message }}</p>
                 @enderror
             </div>
 
             <div class="bg-white rounded-xl border p-6 mb-6" :class="youtubeVideoError ? 'border-red-400' : 'border-gray-200'" x-ref="videoSection">
                 <label class="block text-sm font-medium text-gray-700 mb-2">
-                    {{ __('Video (for YouTube)') }}
+                    {{ __('Video (YouTube / Reels)') }}
                     <span x-show="hasYouTubeSelected" x-cloak class="text-red-500">*</span>
                 </label>
 
                 @if($post->hasVideo())
                     <div class="mb-4" x-show="!removeVideo && !newVideoPreview">
                         <video src="{{ $post->getPublicVideoUrl() }}" class="max-h-64 rounded-lg" controls></video>
-                        <label class="flex items-center mt-2" :class="hasYouTubeSelected ? 'opacity-50 pointer-events-none' : ''">
-                            <input type="checkbox" name="remove_video" value="1" class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" x-model="removeVideo" :disabled="hasYouTubeSelected && !newVideoPreview">
+                        <label class="flex items-center mt-2" :class="(hasYouTubeSelected || (hasInstagramSelected && !willHaveImage)) ? 'opacity-50 pointer-events-none' : ''">
+                            <input type="checkbox" name="remove_video" value="1" class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" x-model="removeVideo" :disabled="(hasYouTubeSelected || (hasInstagramSelected && !willHaveImage)) && !newVideoPreview">
                             <span class="ml-2 text-sm text-red-600">{{ __('Remove current video') }}</span>
                         </label>
                     </div>
@@ -226,7 +226,7 @@
                 newVideoPreview: null,
                 selectedChannels: @json(array_values(array_map('intval', (array) old('channels', $selectedChannels)))),
                 channelError: @json($errors->has('channels')),
-                instagramImageError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
+                instagramMediaError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
                 youtubeVideoError: @json($errors->has('video') && str_contains($errors->first('video') ?? '', 'YouTube')),
                 hasExistingImage: hasExistingMediaInitial,
                 hasExistingVideo: hasExistingVideoInitial,
@@ -251,8 +251,8 @@
                     return false;
                 },
 
-                get needsImageForInstagram() {
-                    return this.hasInstagramSelected && !this.willHaveImage;
+                get needsMediaForInstagram() {
+                    return this.hasInstagramSelected && !this.willHaveImage && !this.willHaveVideo;
                 },
 
                 get needsVideoForYouTube() {
@@ -261,16 +261,16 @@
 
                 handleChannelChange() {
                     this.channelError = this.selectedChannels.length === 0;
-                    if (!this.needsImageForInstagram) {
-                        this.instagramImageError = false;
+                    if (!this.needsMediaForInstagram) {
+                        this.instagramMediaError = false;
                     }
                     if (!this.needsVideoForYouTube) {
                         this.youtubeVideoError = false;
                     }
-                    if (this.hasInstagramSelected && this.removeMedia && !this.newImagePreview) {
+                    if (this.hasInstagramSelected && this.removeMedia && !this.newImagePreview && !this.willHaveVideo) {
                         this.removeMedia = false;
                     }
-                    if (this.hasYouTubeSelected && this.removeVideo && !this.newVideoPreview) {
+                    if ((this.hasYouTubeSelected || (this.hasInstagramSelected && !this.willHaveImage)) && this.removeVideo && !this.newVideoPreview) {
                         this.removeVideo = false;
                     }
                 },
@@ -282,7 +282,7 @@
                         reader.onload = (e) => {
                             this.newImagePreview = e.target.result;
                             this.removeMedia = false;
-                            this.instagramImageError = false;
+                            this.instagramMediaError = false;
                         };
                         reader.readAsDataURL(file);
                     }
@@ -299,6 +299,7 @@
                         this.newVideoPreview = URL.createObjectURL(file);
                         this.removeVideo = false;
                         this.youtubeVideoError = false;
+                        this.instagramMediaError = false;
                     }
                 },
 
@@ -314,7 +315,7 @@
                     if (this.selectedChannels.length === 0) {
                         event.preventDefault();
                         this.channelError = true;
-                        this.instagramImageError = false;
+                        this.instagramMediaError = false;
                         this.youtubeVideoError = false;
                         this.$refs.channelsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
@@ -322,14 +323,14 @@
 
                     this.channelError = false;
 
-                    if (this.needsImageForInstagram) {
+                    if (this.needsMediaForInstagram) {
                         event.preventDefault();
-                        this.instagramImageError = true;
+                        this.instagramMediaError = true;
                         this.$refs.mediaSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
                     }
 
-                    this.instagramImageError = false;
+                    this.instagramMediaError = false;
 
                     if (this.needsVideoForYouTube) {
                         event.preventDefault();

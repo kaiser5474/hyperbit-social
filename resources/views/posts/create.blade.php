@@ -34,12 +34,12 @@
                 @enderror
             </div>
 
-            <div class="bg-white rounded-xl border p-6 mb-6" :class="instagramImageError ? 'border-red-400' : 'border-gray-200'" x-ref="mediaSection">
+            <div class="bg-white rounded-xl border p-6 mb-6" :class="instagramMediaError ? 'border-red-400' : 'border-gray-200'" x-ref="mediaSection">
                 <label class="block text-sm font-medium text-gray-700 mb-2">
                     {{ __('Image (optional)') }}
-                    <span x-show="hasInstagramSelected" x-cloak class="text-red-500">*</span>
+                    <span x-show="hasInstagramSelected && !videoPreview" x-cloak class="text-red-500">*</span>
                 </label>
-                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="instagramImageError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!imagePreview">
+                <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="instagramMediaError && !videoPreview ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!imagePreview">
                     <div class="space-y-1 text-center">
                         <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48">
                             <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -52,9 +52,10 @@
                             <p class="pl-1">{{ __('or drag and drop') }}</p>
                         </div>
                         <p class="text-xs text-gray-500">{{ __('PNG, JPG, GIF up to 10MB') }}</p>
-                        <p class="text-xs" :class="hasInstagramSelected ? 'text-red-600 font-medium' : 'text-amber-600'">
-                            <span x-show="!hasInstagramSelected">{{ __('Note: Instagram feed posts require an image') }}</span>
-                            <span x-show="hasInstagramSelected" x-cloak>{{ __('Required: Instagram feed posts must include an image') }}</span>
+                        <p class="text-xs" :class="hasInstagramSelected && !videoPreview ? 'text-red-600 font-medium' : 'text-amber-600'">
+                            <span x-show="!hasInstagramSelected">{{ __('Note: Instagram posts require an image or a Reel video') }}</span>
+                            <span x-show="hasInstagramSelected && !videoPreview" x-cloak>{{ __('Required: Instagram posts need an image or a Reel video') }}</span>
+                            <span x-show="hasInstagramSelected && videoPreview" x-cloak>{{ __('Video selected — Instagram will publish as a Reel') }}</span>
                         </p>
                     </div>
                 </div>
@@ -66,17 +67,17 @@
                         </svg>
                     </button>
                 </div>
-                <p x-show="instagramImageError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
-                    {{ __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.') }}
+                <p x-show="instagramMediaError" x-cloak class="mt-3 text-sm text-red-600" role="alert">
+                    {{ __('Instagram posts require an image or video. Please upload media or deselect the Instagram channel.') }}
                 </p>
                 @error('media')
-                    <p class="mt-1 text-sm text-red-600" x-show="!instagramImageError">{{ $message }}</p>
+                    <p class="mt-1 text-sm text-red-600" x-show="!instagramMediaError">{{ $message }}</p>
                 @enderror
             </div>
 
             <div class="bg-white rounded-xl border p-6 mb-6" :class="youtubeVideoError ? 'border-red-400' : 'border-gray-200'" x-ref="videoSection">
                 <label class="block text-sm font-medium text-gray-700 mb-2">
-                    {{ __('Video (for YouTube)') }}
+                    {{ __('Video (YouTube / Reels)') }}
                     <span x-show="hasYouTubeSelected" x-cloak class="text-red-500">*</span>
                 </label>
                 <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg" :class="youtubeVideoError ? 'border-red-300 bg-red-50' : 'border-gray-300'" x-show="!videoPreview">
@@ -88,8 +89,9 @@
                             </label>
                         </div>
                         <p class="text-xs text-gray-500">{{ __('MP4, MOV, WebM up to 100MB (shared hosting limit)') }}</p>
+                        <p class="text-xs text-gray-500">{{ __('Reels tip: vertical 9:16, about 3–90 seconds, MP4 H.264/AAC') }}</p>
                         <p class="text-xs" :class="hasYouTubeSelected ? 'text-red-600 font-medium' : 'text-amber-600'">
-                            <span x-show="!hasYouTubeSelected">{{ __('Note: YouTube posts require a video') }}</span>
+                            <span x-show="!hasYouTubeSelected">{{ __('Note: YouTube requires a video; Facebook/Instagram publish video as a Reel') }}</span>
                             <span x-show="hasYouTubeSelected" x-cloak>{{ __('Required: YouTube posts must include a video') }}</span>
                         </p>
                     </div>
@@ -258,7 +260,7 @@
                 publishAction: '{{ old('action', 'schedule') }}',
                 selectedChannels: @json(array_values(array_map('intval', (array) old('channels', [])))),
                 channelError: @json($errors->has('channels')),
-                instagramImageError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
+                instagramMediaError: @json($errors->has('media') && str_contains($errors->first('media') ?? '', 'Instagram')),
                 youtubeVideoError: @json($errors->has('video') && str_contains($errors->first('video') ?? '', 'YouTube')),
                 submitting: false,
 
@@ -270,8 +272,8 @@
                     return this.selectedChannels.some(id => youtubeChannelIds.includes(id));
                 },
 
-                get needsImageForInstagram() {
-                    return this.hasInstagramSelected && !this.imagePreview;
+                get needsMediaForInstagram() {
+                    return this.hasInstagramSelected && !this.imagePreview && !this.videoPreview;
                 },
 
                 get needsVideoForYouTube() {
@@ -282,7 +284,7 @@
                     if (this.selectedChannels.length === 0) {
                         event.preventDefault();
                         this.channelError = true;
-                        this.instagramImageError = false;
+                        this.instagramMediaError = false;
                         this.youtubeVideoError = false;
                         this.$refs.channelsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
@@ -290,14 +292,14 @@
 
                     this.channelError = false;
 
-                    if (this.needsImageForInstagram) {
+                    if (this.needsMediaForInstagram) {
                         event.preventDefault();
-                        this.instagramImageError = true;
+                        this.instagramMediaError = true;
                         this.$refs.mediaSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         return;
                     }
 
-                    this.instagramImageError = false;
+                    this.instagramMediaError = false;
 
                     if (this.needsVideoForYouTube) {
                         event.preventDefault();
@@ -318,8 +320,8 @@
 
                 handleChannelChange() {
                     this.channelError = this.selectedChannels.length === 0;
-                    if (!this.needsImageForInstagram) {
-                        this.instagramImageError = false;
+                    if (!this.needsMediaForInstagram) {
+                        this.instagramMediaError = false;
                     }
                     if (!this.needsVideoForYouTube) {
                         this.youtubeVideoError = false;
@@ -332,7 +334,7 @@
                         const reader = new FileReader();
                         reader.onload = (e) => {
                             this.imagePreview = e.target.result;
-                            this.instagramImageError = false;
+                            this.instagramMediaError = false;
                         };
                         reader.readAsDataURL(file);
                     }
@@ -349,6 +351,7 @@
                         this.videoFileName = file.name;
                         this.videoPreview = URL.createObjectURL(file);
                         this.youtubeVideoError = false;
+                        this.instagramMediaError = false;
                     }
                 },
 

@@ -65,13 +65,13 @@ class StorePostRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
-                $this->validateInstagramRequiresImage($validator);
+                $this->validateInstagramRequiresMedia($validator);
                 $this->validateYouTubeFields($validator);
             },
         ];
     }
 
-    protected function validateInstagramRequiresImage(Validator $validator): void
+    protected function validateInstagramRequiresMedia(Validator $validator): void
     {
         if ($validator->errors()->isNotEmpty()) {
             return;
@@ -86,10 +86,13 @@ class StorePostRequest extends FormRequest
             ->where('platform', SocialAccount::PLATFORM_INSTAGRAM_BUSINESS)
             ->exists();
 
-        if ($hasInstagramChannel && ! $this->hasFile('media')) {
+        $hasImage = $this->hasFile('media');
+        $hasVideo = $this->hasFile('video');
+
+        if ($hasInstagramChannel && ! $hasImage && ! $hasVideo) {
             $validator->errors()->add(
                 'media',
-                __('Instagram posts require an image. Please upload an image or deselect the Instagram channel.')
+                __('Instagram posts require an image or video. Please upload media or deselect the Instagram channel.')
             );
         }
     }

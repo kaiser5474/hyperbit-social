@@ -89,14 +89,14 @@ class StoreApiPostRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
-            $this->validateInstagramRequiresImage($validator);
+            $this->validateInstagramRequiresMedia($validator);
             $this->validateContentLengthPerPlatform($validator);
             $this->validateYouTubeApiFields($validator);
             $this->validateExclusiveMedia($validator);
         });
     }
 
-    protected function validateInstagramRequiresImage(Validator $validator): void
+    protected function validateInstagramRequiresMedia(Validator $validator): void
     {
         if ($validator->errors()->isNotEmpty()) {
             return;
@@ -112,11 +112,12 @@ class StoreApiPostRequest extends FormRequest
             ->exists();
 
         $hasImage = $this->hasFile('image') || filled($this->input('image_url'));
+        $hasVideo = $this->hasFile('video') || filled($this->input('video_url'));
 
-        if ($hasInstagramChannel && ! $hasImage) {
+        if ($hasInstagramChannel && ! $hasImage && ! $hasVideo) {
             $validator->errors()->add(
                 'image',
-                __('Instagram posts require an image.')
+                __('Instagram posts require an image or video.')
             );
         }
     }
