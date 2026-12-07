@@ -44,7 +44,11 @@ class MetaGraphClient
             ->retry(
                 times: 1,
                 sleepMilliseconds: 100,
-                when: function (\Throwable $exception): bool {
+                when: function (?\Throwable $exception): bool {
+                    if ($exception === null) {
+                        return false;
+                    }
+
                     if ($exception instanceof ConnectionException) {
                         return true;
                     }
