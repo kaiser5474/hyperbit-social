@@ -89,6 +89,48 @@ class YouTubePublisherTest extends TestCase
         $this->assertSame('https://www.youtube.com/watch?v=yt_video_abc123', $result->permalink);
     }
 
+    public function test_publishes_video_with_multi_chunk_resumable_upload(): void
+    {
+        // Must exceed YouTubeClient::CHUNK_SIZE (2MB) so the first PUT returns 308.
+        $chunkSize = 256 * 1024 * 8;
+        Storage::fake('public');
+        $videoPath = 'posts/videos/large-video.mp4';
+        Storage::disk('public')->put($videoPath, str_repeat('v', $chunkSize + 1024));
+
+        Http::fake([
+            'www.googleapis.com/upload/youtube/v3/videos*' => Http::sequence()
+                ->push([], 200, [
+                    'Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=session-multi',
+                ])
+                ->push('', 308, [
+                    'Range' => 'bytes=0-'.($chunkSize - 1),
+                ])
+                ->push(['id' => 'yt_multi_chunk_789'], 201),
+        ]);
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+            'content' => "Chunked Upload Title\nDescription body",
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(YouTubePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertSame('yt_multi_chunk_789', $result->platformPostId);
+        $this->assertSame('https://www.youtube.com/watch?v=yt_multi_chunk_789', $result->permalink);
+    }
+
     public function test_fails_without_video(): void
     {
         $user = User::factory()->create();
