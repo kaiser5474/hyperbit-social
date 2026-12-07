@@ -49,23 +49,60 @@ class InstagramPublisher implements PublisherInterface
 
             $containerId = $postChannel->container_id;
             $isReel = $post->hasVideo();
+            $retriedFetchFailure = false;
 
             if (! $containerId) {
-                $containerResult = $this->createContainer($account, $post);
+                $containerResult = $this->createContainerWithOptionalFetchRetry($account, $post, $isReel);
                 $containerId = $containerResult['id'];
                 $postChannel->setContainer($containerId, 'IN_PROGRESS');
             }
 
-            $status = $this->waitForContainerReady($containerId, $account->access_token, $isReel);
+            $statusPayload = $this->waitForContainerReady($containerId, $account->access_token, $isReel);
+            $statusCode = $statusPayload['status_code'];
+            $statusDetail = $statusPayload['status'];
 
-            if ($status !== 'FINISHED') {
-                if ($status === 'IN_PROGRESS') {
-                    return PublishResult::pending($containerId, $status);
+            if (
+                $isReel
+                && $statusCode === 'ERROR'
+                && $this->isInstagramFetchFailureDetail($statusDetail)
+                && ! $retriedFetchFailure
+            ) {
+                Log::warning('Instagram Reel container fetch failed; retrying container creation once', [
+                    'post_id' => $post->id,
+                    'container_id' => $containerId,
+                    'status' => $statusDetail,
+                ]);
+
+                $this->delayBeforeInstagramFetchRetry();
+                $containerResult = $this->createContainer($account, $post);
+                $containerId = $containerResult['id'];
+                $postChannel->setContainer($containerId, 'IN_PROGRESS');
+                $retriedFetchFailure = true;
+
+                $statusPayload = $this->waitForContainerReady($containerId, $account->access_token, $isReel);
+                $statusCode = $statusPayload['status_code'];
+                $statusDetail = $statusPayload['status'];
+            }
+
+            if ($statusCode !== 'FINISHED') {
+                if ($statusCode === 'IN_PROGRESS') {
+                    return PublishResult::pending($containerId, $statusCode);
+                }
+
+                $messageDetail = is_string($statusDetail) && $statusDetail !== ''
+                    ? $statusDetail
+                    : $statusCode;
+
+                if ($this->isInstagramFetchFailureDetail($messageDetail)) {
+                    return PublishResult::failure(
+                        __('Instagram could not fetch the video from our server (:detail). Hostinger may be rate-limiting Meta (HTTP 429). Ensure the video URL is publicly reachable over HTTPS and try again shortly.', ['detail' => $messageDetail]),
+                        'CONTAINER_'.$statusCode
+                    );
                 }
 
                 return PublishResult::failure(
-                    __('Instagram media processing failed: :status', ['status' => $status]),
-                    'CONTAINER_'.$status
+                    __('Instagram media processing failed: :status', ['status' => $messageDetail]),
+                    'CONTAINER_'.$statusCode
                 );
             }
 
@@ -125,6 +162,33 @@ class InstagramPublisher implements PublisherInterface
         return 'Instagram';
     }
 
+    /**
+     * Create a media/Reels container. For Reels, retry once after a short delay when
+     * Meta fails to fetch video_url (Hostinger often returns 429 to Meta's crawler).
+     */
+    protected function createContainerWithOptionalFetchRetry(
+        SocialAccount $account,
+        Post $post,
+        bool $isReel
+    ): array {
+        try {
+            return $this->createContainer($account, $post);
+        } catch (MetaApiException $e) {
+            if (! $isReel || ! $this->isInstagramFetchFailureDetail($e->getMessage())) {
+                throw $e;
+            }
+
+            Log::warning('Instagram Reel container creation fetch failed; retrying once', [
+                'account_id' => $account->platform_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $this->delayBeforeInstagramFetchRetry();
+
+            return $this->createContainer($account, $post);
+        }
+    }
+
     protected function createContainer(SocialAccount $account, Post $post): array
     {
         if ($post->hasVideo()) {
@@ -154,7 +218,10 @@ class InstagramPublisher implements PublisherInterface
         );
     }
 
-    protected function waitForContainerReady(string $containerId, string $accessToken, bool $isReel): string
+    /**
+     * @return array{status_code: string, status: ?string}
+     */
+    protected function waitForContainerReady(string $containerId, string $accessToken, bool $isReel): array
     {
         $maxAttempts = $isReel ? self::REELS_MAX_POLL_ATTEMPTS : self::IMAGE_MAX_POLL_ATTEMPTS;
         $interval = $isReel ? self::REELS_POLL_INTERVAL_SECONDS : self::IMAGE_POLL_INTERVAL_SECONDS;
@@ -166,14 +233,17 @@ class InstagramPublisher implements PublisherInterface
 
         for ($i = 0; $i < $maxAttempts; $i++) {
             $status = $this->client->getInstagramContainerStatus($containerId, $accessToken);
-            $statusCode = $status['status_code'] ?? 'UNKNOWN';
+            $statusCode = is_string($status['status_code'] ?? null)
+                ? $status['status_code']
+                : 'UNKNOWN';
+            $statusDetail = is_string($status['status'] ?? null) ? $status['status'] : null;
 
             if ($statusCode === 'FINISHED') {
-                return 'FINISHED';
+                return ['status_code' => 'FINISHED', 'status' => $statusDetail];
             }
 
             if (in_array($statusCode, ['ERROR', 'EXPIRED'], true)) {
-                return $statusCode;
+                return ['status_code' => $statusCode, 'status' => $statusDetail];
             }
 
             if ($interval > 0) {
@@ -181,6 +251,32 @@ class InstagramPublisher implements PublisherInterface
             }
         }
 
-        return 'IN_PROGRESS';
+        return ['status_code' => 'IN_PROGRESS', 'status' => null];
+    }
+
+    protected function isInstagramFetchFailureDetail(?string $detail): bool
+    {
+        if (! is_string($detail) || $detail === '') {
+            return false;
+        }
+
+        $normalized = strtolower($detail);
+
+        return str_contains($normalized, 'fetch')
+            || str_contains($normalized, 'download')
+            || str_contains($normalized, 'too many requests')
+            || str_contains($normalized, '429')
+            || str_contains($normalized, 'unable to fetch')
+            || str_contains($normalized, 'could not fetch')
+            || str_contains($normalized, 'video_url');
+    }
+
+    protected function delayBeforeInstagramFetchRetry(): void
+    {
+        if (app()->environment('testing')) {
+            return;
+        }
+
+        sleep(3);
     }
 }

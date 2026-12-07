@@ -173,6 +173,102 @@ class InstagramPublisherTest extends TestCase
         $this->assertSame('CONTAINER_ERROR', $result->errorCode);
     }
 
+    public function test_reel_fetch_429_error_is_surfaced_and_retried_once(): void
+    {
+        $mediaPosts = 0;
+        $pollsByContainer = [];
+
+        Http::fake(function (Request $request) use (&$mediaPosts, &$pollsByContainer) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/media') && ! str_contains($url, 'media_publish')) {
+                $mediaPosts++;
+
+                return Http::response(['id' => 'reel_container_retry_'.$mediaPosts]);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'reel_container_retry_')) {
+                preg_match('/reel_container_retry_(\d+)/', $url, $matches);
+                $id = $matches[0] ?? $url;
+                $pollsByContainer[$id] = ($pollsByContainer[$id] ?? 0) + 1;
+
+                if (str_contains($url, 'reel_container_retry_1')) {
+                    return Http::response([
+                        'status_code' => 'ERROR',
+                        'status' => 'Unable to fetch media from URL, got status code: 429 Too Many Requests',
+                    ]);
+                }
+
+                return Http::response(['status_code' => 'FINISHED']);
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, '/media_publish')) {
+                return Http::response(['id' => 'ig_reel_after_retry']);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'ig_reel_after_retry')) {
+                return Http::response(['permalink' => 'https://www.instagram.com/reel/AFTERRETRY/']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request', 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create(['user_id' => $user->id]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(InstagramPublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success, $result->errorMessage ?? '');
+        $this->assertSame('ig_reel_after_retry', $result->platformPostId);
+        $this->assertSame(2, $mediaPosts);
+    }
+
+    public function test_reel_fetch_429_error_message_is_clear_when_retry_also_fails(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/media') && ! str_contains($url, 'media_publish')) {
+                return Http::response(['id' => 'reel_container_429_'.uniqid()]);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'reel_container_429_')) {
+                return Http::response([
+                    'status_code' => 'ERROR',
+                    'status' => 'Unable to fetch media from URL, got status code: 429 Too Many Requests',
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request', 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->instagram()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create(['user_id' => $user->id]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(InstagramPublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertFalse($result->success);
+        $this->assertSame('CONTAINER_ERROR', $result->errorCode);
+        $this->assertNotNull($result->errorMessage);
+        $this->assertTrue(
+            str_contains(strtolower($result->errorMessage), '429')
+            || str_contains(strtolower($result->errorMessage), 'fetch')
+            || str_contains(strtolower($result->errorMessage), 'hostinger')
+        );
+    }
+
     public function test_handles_container_processing_error(): void
     {
         Http::fake(function (Request $request) {

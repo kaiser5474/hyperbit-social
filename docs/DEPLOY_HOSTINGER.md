@@ -287,6 +287,15 @@ php artisan route:cache
 php artisan view:cache
 ```
 
+### Facebook / Instagram Reels and HTTP 429
+
+Shared hosts often rate-limit Meta’s media fetcher. Symptoms:
+
+- Facebook rupload `debug_info.type = FileUrlProcessingError` with `429 Too Many Requests`
+- Instagram Reels container `status_code = ERROR` mentioning fetch / 429
+
+HyperBit Social uploads **Facebook Page Reels as a binary stream** to `rupload.facebook.com` (local file bytes) so Meta does not need to download from your host. `file_url` is only a fallback. Instagram still requires a public HTTPS `video_url`; keep `storage:link` healthy and retry shortly if Meta’s fetch is throttled.
+
 ## Shared Hosting Limitations
 
 HyperBit Social is designed to work within shared hosting restrictions:
@@ -295,6 +304,7 @@ HyperBit Social is designed to work within shared hosting restrictions:
 - **No Redis**: Uses database driver for sessions, cache, and queue
 - **No long-running workers**: Scheduled posts are published via cron, not queue workers
 - **No Node.js runtime**: Frontend assets are pre-built and committed to the repository
+- **Facebook Reels**: binary rupload preferred (up to 100MB, HTTP timeout ~300s under a 360s max_execution_time budget)
 
 ## Security Notes
 

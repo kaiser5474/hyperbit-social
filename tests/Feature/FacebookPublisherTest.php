@@ -6,14 +6,27 @@ use App\Models\Post;
 use App\Models\PostChannel;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Meta\MetaApiException;
+use App\Services\Meta\MetaGraphClient;
 use App\Services\Publishers\FacebookPagePublisher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class FacebookPublisherTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function createVideoOnDisk(string $contents = 'fake-video-bytes'): string
+    {
+        Storage::fake('public');
+        $path = 'posts/videos/test-video.mp4';
+        Storage::disk('public')->put($path, $contents);
+
+        return $path;
+    }
 
     public function test_publishes_text_post_to_facebook(): void
     {
@@ -224,9 +237,12 @@ class FacebookPublisherTest extends TestCase
         $this->assertFalse($publisher->supports($igAccount));
     }
 
-    public function test_publishes_video_as_facebook_reel(): void
+    public function test_publishes_video_as_facebook_reel_via_binary_upload(): void
     {
-        Http::fake(function ($request) {
+        $videoBytes = 'fake-reel-binary-content';
+        $videoPath = $this->createVideoOnDisk($videoBytes);
+
+        Http::fake(function (Request $request) use ($videoBytes) {
             $url = $request->url();
 
             if ($request->method() === 'POST' && str_contains($url, '/video_reels')) {
@@ -248,14 +264,34 @@ class FacebookPublisherTest extends TestCase
 
             if ($request->method() === 'POST' && str_contains($url, 'rupload.facebook.com')) {
                 $headers = array_change_key_case($request->headers(), CASE_LOWER);
-                $fileUrl = $headers['file_url'][0] ?? null;
 
-                if ($fileUrl !== 'https://example.com/storage/posts/videos/test-video.mp4') {
-                    return Http::response(['error' => ['message' => 'Unexpected file_url', 'code' => 1]], 500);
+                if (isset($headers['file_url'])) {
+                    return Http::response(['error' => ['message' => 'Expected binary upload, not file_url', 'code' => 1]], 500);
                 }
 
                 if (! str_starts_with($headers['authorization'][0] ?? '', 'OAuth ')) {
                     return Http::response(['error' => ['message' => 'Missing OAuth header', 'code' => 1]], 500);
+                }
+
+                if (($headers['offset'][0] ?? null) !== '0') {
+                    return Http::response(['error' => ['message' => 'Missing offset', 'code' => 1]], 500);
+                }
+
+                if (($headers['file_size'][0] ?? null) !== (string) strlen($videoBytes)) {
+                    return Http::response(['error' => ['message' => 'Unexpected file_size', 'code' => 1]], 500);
+                }
+
+                $contentType = $headers['content-type'][0] ?? '';
+                if (! str_contains($contentType, 'application/octet-stream')) {
+                    return Http::response(['error' => ['message' => 'Expected octet-stream', 'code' => 1]], 500);
+                }
+
+                if ($request->body() !== $videoBytes) {
+                    return Http::response(['error' => ['message' => 'Unexpected binary body', 'code' => 1]], 500);
+                }
+
+                if ($request->body() === '[]' || $request->body() === '{}') {
+                    return Http::response(['error' => ['message' => 'JSON body not allowed', 'code' => 1]], 500);
                 }
 
                 return Http::response(['success' => true]);
@@ -274,6 +310,7 @@ class FacebookPublisherTest extends TestCase
         $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
         $post = Post::factory()->withVideo()->create([
             'user_id' => $user->id,
+            'video_path' => $videoPath,
             'content' => 'Facebook Reel caption',
         ]);
         $postChannel = PostChannel::factory()->create([
@@ -288,18 +325,23 @@ class FacebookPublisherTest extends TestCase
         $this->assertSame('fb_reel_video_1', $result->platformPostId);
         $this->assertSame('https://www.facebook.com/reel/fb_reel_video_1', $result->permalink);
 
-        Http::assertSent(function ($request) {
+        Http::assertSent(function (Request $request) {
             return $request->method() === 'POST'
                 && str_contains($request->url(), '/video_reels')
                 && ($request->data()['upload_phase'] ?? null) === 'start';
         });
 
-        Http::assertSent(function ($request) {
+        Http::assertSent(function (Request $request) use ($videoBytes) {
+            $headers = array_change_key_case($request->headers(), CASE_LOWER);
+
             return $request->method() === 'POST'
-                && str_contains($request->url(), 'rupload.facebook.com');
+                && str_contains($request->url(), 'rupload.facebook.com')
+                && ! isset($headers['file_url'])
+                && $request->body() === $videoBytes
+                && $request->body() !== '[]';
         });
 
-        Http::assertSent(function ($request) {
+        Http::assertSent(function (Request $request) {
             $data = $request->data();
 
             return $request->method() === 'POST'
@@ -309,5 +351,180 @@ class FacebookPublisherTest extends TestCase
                 && ($data['video_id'] ?? null) === 'fb_reel_video_1'
                 && ($data['description'] ?? null) === 'Facebook Reel caption';
         });
+    }
+
+    public function test_facebook_reel_file_url_fallback_sends_empty_body(): void
+    {
+        // No local file on disk — publisher must use file_url with an empty body.
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/video_reels')) {
+                $data = $request->data();
+
+                if (($data['upload_phase'] ?? null) === 'start') {
+                    return Http::response([
+                        'video_id' => 'fb_reel_url_only',
+                        'upload_url' => 'https://rupload.facebook.com/video-upload/v22.0/fb_reel_url_only',
+                    ]);
+                }
+
+                if (($data['upload_phase'] ?? null) === 'finish') {
+                    return Http::response(['success' => true]);
+                }
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, 'rupload.facebook.com')) {
+                $headers = array_change_key_case($request->headers(), CASE_LOWER);
+                $fileUrl = $headers['file_url'][0] ?? null;
+
+                if ($fileUrl !== 'https://example.com/storage/posts/videos/test-video.mp4') {
+                    return Http::response(['error' => ['message' => 'Unexpected file_url', 'code' => 1]], 500);
+                }
+
+                if ($request->body() !== '') {
+                    return Http::response([
+                        'error' => ['message' => 'file_url upload must send empty body, got: '.$request->body(), 'code' => 1],
+                    ], 500);
+                }
+
+                return Http::response(['success' => true]);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'fb_reel_url_only')) {
+                return Http::response([
+                    'permalink_url' => 'https://www.facebook.com/reel/fb_reel_url_only',
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request: '.$url, 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'content' => 'URL-only Reel',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(FacebookPagePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success, $result->errorMessage ?? '');
+        $this->assertSame('fb_reel_url_only', $result->platformPostId);
+
+        Http::assertSent(function (Request $request) {
+            $headers = array_change_key_case($request->headers(), CASE_LOWER);
+
+            return str_contains($request->url(), 'rupload.facebook.com')
+                && ($headers['file_url'][0] ?? null) === 'https://example.com/storage/posts/videos/test-video.mp4'
+                && $request->body() === '';
+        });
+    }
+
+    public function test_facebook_reel_falls_back_to_file_url_when_binary_fails(): void
+    {
+        $videoBytes = 'binary-then-fallback';
+        $videoPath = $this->createVideoOnDisk($videoBytes);
+        $startCount = 0;
+
+        Http::fake(function (Request $request) use (&$startCount) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/video_reels')) {
+                $data = $request->data();
+
+                if (($data['upload_phase'] ?? null) === 'start') {
+                    $startCount++;
+
+                    return Http::response([
+                        'video_id' => 'fb_reel_fallback_'.$startCount,
+                        'upload_url' => 'https://rupload.facebook.com/video-upload/v22.0/fb_reel_fallback_'.$startCount,
+                    ]);
+                }
+
+                if (($data['upload_phase'] ?? null) === 'finish') {
+                    return Http::response(['success' => true]);
+                }
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, 'rupload.facebook.com')) {
+                $headers = array_change_key_case($request->headers(), CASE_LOWER);
+
+                if (! isset($headers['file_url'])) {
+                    return Http::response([
+                        'debug_info' => [
+                            'type' => 'BinaryUploadError',
+                            'message' => 'Simulated binary failure',
+                        ],
+                    ], 422);
+                }
+
+                if ($request->body() !== '') {
+                    return Http::response(['error' => ['message' => 'Expected empty body', 'code' => 1]], 500);
+                }
+
+                return Http::response(['success' => true]);
+            }
+
+            if ($request->method() === 'GET' && str_contains($url, 'fb_reel_fallback_2')) {
+                return Http::response([
+                    'permalink_url' => 'https://www.facebook.com/reel/fb_reel_fallback_2',
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected request: '.$url, 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+            'content' => 'Fallback Reel',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(FacebookPagePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success, $result->errorMessage ?? '');
+        $this->assertSame('fb_reel_fallback_2', $result->platformPostId);
+        $this->assertSame(2, $startCount);
+    }
+
+    public function test_rupload_debug_info_is_surfaced_in_meta_exception(): void
+    {
+        Http::fake([
+            'rupload.facebook.com/*' => Http::response([
+                'debug_info' => [
+                    'type' => 'FileUrlProcessingError',
+                    'message' => 'Unable to fetch media from URL, got status code: 429 Too Many Requests',
+                ],
+            ], 422),
+        ]);
+
+        $client = app(MetaGraphClient::class);
+
+        try {
+            $client->uploadFacebookReelFromUrl(
+                'https://rupload.facebook.com/video-upload/v22.0/vid',
+                'page-token',
+                'https://example.com/video.mp4'
+            );
+            $this->fail('Expected MetaApiException');
+        } catch (MetaApiException $e) {
+            $this->assertStringContainsString('FileUrlProcessingError', $e->getMessage());
+            $this->assertStringContainsString('429 Too Many Requests', $e->getMessage());
+            $this->assertSame('FileUrlProcessingError', $e->getErrorType());
+            $this->assertSame(422, $e->getCode());
+        }
     }
 }
