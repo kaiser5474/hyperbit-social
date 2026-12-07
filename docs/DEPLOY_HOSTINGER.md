@@ -138,6 +138,8 @@ php artisan view:cache
 
 ## Step 6: Set Up Cron Job
 
+Keep the Hostinger cron as Laravel's scheduler entry point — do **not** call `posts:publish-due` directly from cron:
+
 1. In hPanel, go to **Advanced** → **Cron Jobs**
 2. Add a new cron job:
    - Command: `cd /home/u123456789/domains/social.hyperbitit.com && php artisan schedule:run >> /dev/null 2>&1`
@@ -152,6 +154,12 @@ Add this line:
 ```
 * * * * * cd /home/u123456789/domains/social.hyperbitit.com && php artisan schedule:run >> /dev/null 2>&1
 ```
+
+### Why `schedule:run` + an in-process callback
+
+Hostinger shared hosting disables `proc_open`. `Schedule::command(...)` would spawn a Symfony Process each minute and fail with that error, so due posts would never publish.
+
+`routes/console.php` therefore registers `posts:publish-due` with `Schedule::call` + `Artisan::call` (same PHP process as `schedule:run`). The cron line stays `php artisan schedule:run`; only the scheduler registration avoids process spawning. Do not use `runInBackground`, `emailOutput`, or `appendOutputTo` on this event — those paths also rely on process/output handling that shared hosting may block.
 
 ## Step 7: Configure Meta App
 
@@ -281,7 +289,7 @@ php artisan view:cache
 
 HyperBit Social is designed to work within shared hosting restrictions:
 
-- **No `exec()`/`proc_open()`**: The scheduler runs commands directly without background processes
+- **No `exec()`/`proc_open()`**: Scheduled work uses in-process `Schedule::call` + `Artisan::call` (not `Schedule::command` / Symfony Process)
 - **No Redis**: Uses database driver for sessions, cache, and queue
 - **No long-running workers**: Scheduled posts are published via cron, not queue workers
 - **No Node.js runtime**: Frontend assets are pre-built and committed to the repository

@@ -231,7 +231,7 @@ HyperBit Social is designed for shared hosting. See [docs/DEPLOY_HOSTINGER.md](d
 2. Point document root to `public/`
 3. Configure `.env` with database and Meta credentials
 4. Run `composer install --no-dev && php artisan migrate --force`
-5. Set up cron: `* * * * * php /path/to/artisan schedule:run`
+5. Set up cron: `* * * * * php /path/to/artisan schedule:run` (keeps publishing in-process; see Hostinger deploy docs)
 
 ### Required `.env` Variables
 
@@ -267,6 +267,8 @@ GOOGLE_REDIRECT_URI=https://social.hyperbitit.com/auth/google/callback
 ```
 * * * * * cd /path/to/hyperbit-social && php artisan schedule:run >> /dev/null 2>&1
 ```
+
+The cron must stay on `schedule:run`. On Hostinger, `proc_open` is disabled, so `posts:publish-due` is registered as an in-process `Schedule::call` callback (not `Schedule::command`) so publishing does not spawn a subprocess. Details: [docs/DEPLOY_HOSTINGER.md](docs/DEPLOY_HOSTINGER.md).
 
 ### URLs for Meta App Settings
 
