@@ -216,6 +216,7 @@
     "Facebook uploaded the photo but did not create a public Page feed post.": "Facebook subió la foto pero no creó un post público en el feed de la Página.",
     "Instagram requires an image for feed posts.": "Instagram requiere una imagen o un vídeo.",
     "Instagram media processing failed: :status": "El procesamiento de media de Instagram falló: :status",
+    "Instagram could not fetch the video from our server (:detail). Hostinger may be rate-limiting Meta (HTTP 429). Ensure the video URL is publicly reachable over HTTPS and try again shortly.": "Instagram no pudo descargar el video desde nuestro servidor (:detail). Hostinger puede estar limitando a Meta (HTTP 429). Asegúrate de que la URL del video sea accesible públicamente por HTTPS e inténtalo de nuevo en breve.",
     "No publisher available for this platform.": "No hay publicador disponible para esta plataforma.",
     "Threads publishing is coming soon!": "¡La publicación en Threads llegará pronto!",
     "Please enter your post content.": "Por favor ingresa el contenido de tu post.",

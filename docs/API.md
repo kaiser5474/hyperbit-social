@@ -104,7 +104,8 @@ POST /api/v1/posts
 
 - **Instagram requires an image or video** — posts without `image`/`image_url` and without `video`/`video_url` will fail validation (`422`)
 - **Facebook/Instagram video = Reel** — when a video is attached, Facebook Pages use the Graph `video_reels` flow and Instagram uses `media_type=REELS` (with `share_to_feed=true`)
-- **Reel recommendations** — vertical **9:16**, about **3–90 seconds**, **MP4 H.264/AAC**. The stored file must be publicly reachable over HTTPS (e.g. `https://your-domain.com/storage/posts/videos/...`); ensure `php artisan storage:link` is in place
+- **Facebook Reel upload** — prefers a **binary** upload of the local file to `rupload.facebook.com` (avoids Hostinger rate-limiting Meta’s `file_url` fetcher). `file_url` is only used for video-URL-only posts or as a single fallback, and always with an empty request body
+- **Reel recommendations** — vertical **9:16**, about **3–90 seconds**, **MP4 H.264/AAC**. Instagram still requires a publicly reachable HTTPS `video_url` (e.g. `https://your-domain.com/storage/posts/videos/...`); ensure `php artisan storage:link` is in place
 - **YouTube requires a video** — text/image-only posts targeting a YouTube channel will fail validation
 - Either `image` or `image_url` can be provided, not both
 - Either `video` or `video_url` can be provided, not both
@@ -352,7 +353,8 @@ All errors follow a consistent format:
 - Text-only posts are supported
 - Maximum content length: 63,206 characters
 - Images must be publicly accessible URLs or uploaded directly
-- **Video posts are published as Reels** via Graph `/{page-id}/video_reels` (`upload_phase=start` → rupload → `finish` with `video_state=PUBLISHED`)
+- **Video posts are published as Reels** via Graph `/{page-id}/video_reels` (`upload_phase=start` → rupload binary bytes → `finish` with `video_state=PUBLISHED`)
+- Binary upload is the primary rupload method (raw `application/octet-stream` body, up to 100MB). `file_url` is a fallback for URL-only videos and must send an empty body (not JSON `[]`)
 - Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
 - Permissions: `pages_manage_posts`, `pages_read_engagement`
 
@@ -361,7 +363,7 @@ All errors follow a consistent format:
 - **An image or video is required** — text-only posts will fail validation
 - Maximum caption length: 2,200 characters
 - Supported image formats: JPG, PNG, GIF (max 10MB)
-- **Video posts are published as Reels** (`media_type=REELS`, public HTTPS `video_url`, `share_to_feed=true`)
+- **Video posts are published as Reels** (`media_type=REELS`, public HTTPS `video_url`, `share_to_feed=true`). Meta fetches the file from your server; Hostinger may return HTTP 429 to that fetcher — errors mentioning fetch/429 are surfaced clearly and container creation is retried once
 - Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
 - Media is processed asynchronously; `publishing` status indicates container processing
 - Permission: `instagram_content_publish`

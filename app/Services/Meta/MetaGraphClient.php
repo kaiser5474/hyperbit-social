@@ -264,10 +264,16 @@ class MetaGraphClient
     }
 
     /**
+     * Max Facebook Reel binary upload size (shared hosting / Meta practical limit).
+     */
+    public const FACEBOOK_REEL_MAX_BYTES = 100 * 1024 * 1024;
+
+    /**
      * Publish a Facebook Page Reel via the official video_reels upload flow.
      *
-     * Prefer a public HTTPS file URL when available (Meta fetches it). Otherwise
-     * upload the local binary to rupload.facebook.com.
+     * Primary path: stream local binary bytes to rupload.facebook.com (avoids
+     * Hostinger rate-limiting Meta's file_url fetcher). file_url is only used
+     * when no local file is available, or as a single fallback after binary fails.
      *
      * @return array{video_id: string, success?: bool, ...}
      */
@@ -278,7 +284,67 @@ class MetaGraphClient
         ?string $publicVideoUrl = null,
         ?string $localVideoPath = null
     ): array {
+        $hasLocal = is_string($localVideoPath) && $localVideoPath !== '' && is_readable($localVideoPath);
+        $hasUrl = is_string($publicVideoUrl) && $publicVideoUrl !== '';
+
+        if (! $hasLocal && ! $hasUrl) {
+            throw new MetaApiException(
+                'A public video URL or a readable local video file is required to upload a Facebook Reel.',
+                400
+            );
+        }
+
+        $primaryIsBinary = $hasLocal;
         $session = $this->startFacebookReelUpload($pageId, $accessToken);
+        [$videoId, $uploadUrl] = $this->extractFacebookReelSession($session);
+
+        try {
+            if ($primaryIsBinary) {
+                $this->uploadFacebookReelBinary($uploadUrl, $accessToken, $localVideoPath);
+            } else {
+                $this->uploadFacebookReelFromUrl($uploadUrl, $accessToken, $publicVideoUrl);
+            }
+        } catch (MetaApiException $primaryError) {
+            $canFallback = $primaryIsBinary ? $hasUrl : $hasLocal;
+
+            if (! $canFallback) {
+                throw $primaryError;
+            }
+
+            Log::warning('Facebook Reel primary upload failed; trying fallback method', [
+                'primary' => $primaryIsBinary ? 'binary' : 'file_url',
+                'fallback' => $primaryIsBinary ? 'file_url' : 'binary',
+                'error' => $primaryError->getMessage(),
+                'code' => $primaryError->getCode(),
+                'type' => $primaryError->getErrorType(),
+            ]);
+
+            // Start a fresh upload session for the alternate method.
+            $session = $this->startFacebookReelUpload($pageId, $accessToken);
+            [$videoId, $uploadUrl] = $this->extractFacebookReelSession($session);
+
+            if ($primaryIsBinary) {
+                $this->uploadFacebookReelFromUrl($uploadUrl, $accessToken, $publicVideoUrl);
+            } else {
+                $this->uploadFacebookReelBinary($uploadUrl, $accessToken, $localVideoPath);
+            }
+        }
+
+        $finish = $this->finishFacebookReelUpload(
+            $pageId,
+            $accessToken,
+            $videoId,
+            $description
+        );
+
+        return array_merge($finish, ['video_id' => $videoId]);
+    }
+
+    /**
+     * @return array{0: string, 1: string} [video_id, upload_url]
+     */
+    protected function extractFacebookReelSession(array $session): array
+    {
         $videoId = $session['video_id'] ?? null;
         $uploadUrl = $session['upload_url'] ?? null;
 
@@ -289,21 +355,7 @@ class MetaGraphClient
             );
         }
 
-        $this->uploadFacebookReelVideo(
-            $uploadUrl,
-            $accessToken,
-            $publicVideoUrl,
-            $localVideoPath
-        );
-
-        $finish = $this->finishFacebookReelUpload(
-            $pageId,
-            $accessToken,
-            $videoId,
-            $description
-        );
-
-        return array_merge($finish, ['video_id' => $videoId]);
+        return [$videoId, $uploadUrl];
     }
 
     /**
@@ -319,44 +371,92 @@ class MetaGraphClient
         return $this->handleResponse($response, 'startFacebookReelUpload');
     }
 
+    /**
+     * Upload a Reel video: prefer local binary streaming; fall back to file_url.
+     *
+     * @deprecated Prefer publishFacebookReel() which owns primary/fallback selection.
+     */
     public function uploadFacebookReelVideo(
         string $uploadUrl,
         string $accessToken,
         ?string $publicVideoUrl = null,
         ?string $localVideoPath = null
     ): array {
-        $headers = [
-            'Authorization' => 'OAuth '.$accessToken,
-        ];
+        $hasLocal = is_string($localVideoPath) && $localVideoPath !== '' && is_readable($localVideoPath);
+        $hasUrl = is_string($publicVideoUrl) && $publicVideoUrl !== '';
 
-        $request = $this->ruploadClient()->withHeaders($headers);
+        if ($hasLocal) {
+            return $this->uploadFacebookReelBinary($uploadUrl, $accessToken, $localVideoPath);
+        }
 
-        if (is_string($publicVideoUrl) && $publicVideoUrl !== '') {
-            $response = $request->withHeaders([
-                'file_url' => $publicVideoUrl,
-            ])->post($uploadUrl);
-        } elseif (is_string($localVideoPath) && $localVideoPath !== '' && is_readable($localVideoPath)) {
-            $fileSize = filesize($localVideoPath);
-            if ($fileSize === false || $fileSize === 0) {
-                throw new MetaApiException('Video file is empty or unreadable.', 400);
-            }
+        if ($hasUrl) {
+            return $this->uploadFacebookReelFromUrl($uploadUrl, $accessToken, $publicVideoUrl);
+        }
 
-            $binary = file_get_contents($localVideoPath);
-            if ($binary === false) {
-                throw new MetaApiException('Could not read video file for upload.', 400);
-            }
+        throw new MetaApiException(
+            'A public video URL or a readable local video file is required to upload a Facebook Reel.',
+            400
+        );
+    }
 
-            $response = $request->withHeaders([
+    /**
+     * Stream raw video bytes to rupload (primary path for Hostinger).
+     */
+    public function uploadFacebookReelBinary(
+        string $uploadUrl,
+        string $accessToken,
+        string $localVideoPath
+    ): array {
+        if (! is_readable($localVideoPath)) {
+            throw new MetaApiException('Video file is empty or unreadable.', 400);
+        }
+
+        $fileSize = filesize($localVideoPath);
+        if ($fileSize === false || $fileSize === 0) {
+            throw new MetaApiException('Video file is empty or unreadable.', 400);
+        }
+
+        if ($fileSize > self::FACEBOOK_REEL_MAX_BYTES) {
+            throw new MetaApiException('Video file exceeds the 100 MB upload limit.', 400);
+        }
+
+        $stream = fopen($localVideoPath, 'rb');
+        if ($stream === false) {
+            throw new MetaApiException('Could not read video file for upload.', 400);
+        }
+
+        // Do not fclose() here: Guzzle wraps the resource and Http::fake may
+        // re-read the body later. Closing early causes "not a valid stream".
+        $response = $this->ruploadClient()
+            ->withHeaders([
+                'Authorization' => 'OAuth '.$accessToken,
                 'offset' => '0',
                 'file_size' => (string) $fileSize,
                 'Content-Type' => 'application/octet-stream',
-            ])->withBody($binary, 'application/octet-stream')->post($uploadUrl);
-        } else {
-            throw new MetaApiException(
-                'A public video URL or a readable local video file is required to upload a Facebook Reel.',
-                400
-            );
-        }
+            ])
+            ->withBody($stream, 'application/octet-stream')
+            ->post($uploadUrl);
+
+        return $this->handleResponse($response, 'uploadFacebookReelVideo');
+    }
+
+    /**
+     * Ask Meta to fetch the video from a public HTTPS URL (fallback / URL-only posts).
+     *
+     * Sends an empty body — Http::post($url) alone would JSON-encode [] and break rupload.
+     */
+    public function uploadFacebookReelFromUrl(
+        string $uploadUrl,
+        string $accessToken,
+        string $publicVideoUrl
+    ): array {
+        $response = $this->ruploadClient()
+            ->withHeaders([
+                'Authorization' => 'OAuth '.$accessToken,
+                'file_url' => $publicVideoUrl,
+            ])
+            ->withBody('', 'application/octet-stream')
+            ->post($uploadUrl);
 
         return $this->handleResponse($response, 'uploadFacebookReelVideo');
     }
@@ -398,7 +498,8 @@ class MetaGraphClient
 
     protected function ruploadClient(): PendingRequest
     {
-        return Http::timeout(120)
+        // Shared hosting max_execution_time is often 360s; leave headroom for start/finish.
+        return Http::timeout(300)
             ->connectTimeout(15)
             ->retry(
                 times: 1,
@@ -581,21 +682,50 @@ class MetaGraphClient
         $data = $response->json();
         $data = is_array($data) ? $data : [];
 
-        if ($response->failed() || isset($data['error'])) {
+        $debugInfo = is_array($data['debug_info'] ?? null) ? $data['debug_info'] : null;
+        $hasGraphError = isset($data['error']);
+        $hasDebugError = $debugInfo !== null;
+
+        if ($response->failed() || $hasGraphError || $hasDebugError) {
             $error = is_array($data['error'] ?? null)
                 ? $data['error']
-                : ['message' => 'Unknown error', 'code' => $response->status()];
+                : [];
+
+            $debugType = is_string($debugInfo['type'] ?? null) ? $debugInfo['type'] : null;
+            $debugMessage = is_string($debugInfo['message'] ?? null) ? $debugInfo['message'] : null;
+
+            $message = is_string($error['message'] ?? null) && $error['message'] !== ''
+                ? $error['message']
+                : ($debugMessage ?: 'Unknown error');
+
+            if ($debugType && $debugMessage && $message !== $debugMessage) {
+                $message = "{$message} [{$debugType}: {$debugMessage}]";
+            } elseif ($debugType && $message === $debugMessage) {
+                $message = "{$debugType}: {$debugMessage}";
+            } elseif ($debugType && ! $debugMessage) {
+                $message = "{$message} [{$debugType}]";
+            }
+
+            $errorType = is_string($error['type'] ?? null) && $error['type'] !== ''
+                ? $error['type']
+                : $debugType;
+
+            $code = isset($error['code'])
+                ? (int) $error['code']
+                : (int) $response->status();
 
             Log::error("Meta API Error [{$method}]", [
-                'error' => $error,
+                'error' => $error !== [] ? $error : null,
+                'debug_info' => $debugInfo,
                 'status' => $response->status(),
+                'message' => $message,
             ]);
 
             throw new MetaApiException(
-                (string) ($error['message'] ?? 'Unknown error'),
-                (int) ($error['code'] ?? $response->status()),
+                $message,
+                $code,
                 isset($error['error_subcode']) ? (int) $error['error_subcode'] : null,
-                isset($error['type']) ? (string) $error['type'] : null
+                $errorType
             );
         }
 
