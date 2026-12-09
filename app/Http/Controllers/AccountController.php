@@ -23,7 +23,7 @@ class AccountController extends Controller
 
     public function index(): View
     {
-        $accounts = auth()->user()->socialAccounts()->get();
+        $accounts = auth()->user()->socialAccounts()->withCount('posts')->get();
 
         return view('accounts.index', compact('accounts'));
     }

@@ -26,10 +26,20 @@ class PostController extends Controller
     {
         $user = auth()->user();
 
-        $query = $user->posts()->withCount('channels');
+        $query = $user->posts()->withCount('channels')->with('channels');
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
+        }
+
+        $account = null;
+
+        if ($request->filled('account')) {
+            $account = $user->socialAccounts()->find($request->integer('account'));
+
+            if ($account) {
+                $query->whereHas('channels', fn ($q) => $q->whereKey($account->id));
+            }
         }
 
         $posts = $query->orderByDesc('created_at')->paginate(20)->withQueryString();
@@ -38,7 +48,7 @@ class PostController extends Controller
             ? 'posts.partials.panel'
             : 'posts.index';
 
-        return view($view, compact('posts'));
+        return view($view, compact('posts', 'account'));
     }
 
     public function create(): View

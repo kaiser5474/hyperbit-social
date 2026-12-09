@@ -44,9 +44,11 @@
         @else
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 @foreach($accounts as $account)
-                    <div class="bg-white rounded-xl border border-gray-200 p-6">
+                    <div class="group relative bg-white rounded-xl border border-gray-200 p-6 transition hover:border-indigo-300 hover:shadow-md">
+                        <a href="{{ route('posts.index', ['account' => $account->id]) }}" class="absolute inset-0 z-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" aria-label="{{ __('View posts of :name', ['name' => $account->platform_name]) }}"></a>
                         <div class="flex items-start justify-between">
                             <div class="flex items-center">
+                                <div class="relative flex-none">
                                 @php $avatarUrl = $account->getEffectiveAvatarUrl(); @endphp
                                 @if($avatarUrl)
                                     <img src="{{ $avatarUrl }}"
@@ -64,7 +66,7 @@
                                             </svg>
                                         @else
                                             <svg class="w-6 h-6 text-pink-600" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069z"/>
+                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/>
                                             </svg>
                                         @endif
                                     </div>
@@ -80,17 +82,24 @@
                                             </svg>
                                         @else
                                             <svg class="w-6 h-6 text-pink-600" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069z"/>
+                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/>
                                             </svg>
                                         @endif
                                     </div>
                                 @endif
-                                <div class="ml-4">
-                                    <h3 class="font-medium text-gray-900">{{ $account->platform_name }}</h3>
-                                    <p class="text-sm text-gray-500">{{ $account->getPlatformLabel() }}</p>
+                                    <span class="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow ring-1 ring-gray-200">
+                                        @include('posts.partials.platform-icon', ['account' => $account, 'size' => 'w-3 h-3'])
+                                    </span>
+                                </div>
+                                <div class="ml-4 min-w-0">
+                                    <h3 class="font-medium text-gray-900 group-hover:text-indigo-700">{{ $account->platform_name }}</h3>
+                                    <p class="flex items-center gap-1.5 text-sm text-gray-500">
+                                        @include('posts.partials.platform-icon', ['account' => $account])
+                                        {{ $account->getPlatformLabel() }}
+                                    </p>
                                 </div>
                             </div>
-                            <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium {{ $account->is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
+                            <span class="relative z-10 inline-flex items-center px-2 py-1 rounded text-xs font-medium {{ $account->is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
                                 {{ $account->is_active ? __('Active') : __('Inactive') }}
                             </span>
                         </div>
@@ -103,13 +112,15 @@
 
                         <div class="mt-6 flex items-center justify-between">
                             <div class="text-sm text-gray-500">
+                                <span class="font-medium text-gray-700">{{ trans_choice(':count post|:count posts', $account->posts_count, ['count' => $account->posts_count]) }}</span>
+                                ·
                                 @if($account->last_used_at)
                                     {{ __('Last used') }}: {{ $account->last_used_at->diffForHumans() }}
                                 @else
                                     {{ __('Never used') }}
                                 @endif
                             </div>
-                            <div class="flex items-center space-x-2">
+                            <div class="relative z-10 flex items-center space-x-2">
                                 <form action="{{ route('accounts.refresh', $account) }}" method="POST" class="inline">
                                     @csrf
                                     <button type="submit" class="text-gray-400 hover:text-indigo-600" title="{{ __('Refresh Token') }}">

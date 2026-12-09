@@ -279,5 +279,8 @@
     "Week": "Semana",
     "List": "Lista",
     "No posts in this period.": "No hay posts en este periodo.",
-    "more": "más"
+    "more": "más",
+    "View posts of :name": "Ver posts de :name",
+    ":count post|:count posts": ":count post|:count posts",
+    "Show all accounts": "Ver todas las cuentas"
 }
