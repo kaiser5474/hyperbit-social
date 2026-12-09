@@ -157,7 +157,7 @@
                                 @endif
                             </div>
 
-                            @if($postChannel->insights_error)
+                            @if($postChannel->insights_error && ! $postChannel->hasAnyInsightValue())
                                 <p class="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 break-words">
                                     {{ $postChannel->insights_error }}
                                 </p>
@@ -190,6 +190,12 @@
                                         </dd>
                                     </div>
                                 </dl>
+
+                                @if($postChannel->insights_error)
+                                    <p class="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 break-words">
+                                        {{ $postChannel->insights_error }}
+                                    </p>
+                                @endif
 
                                 <p class="mt-3 text-xs text-gray-500">
                                     {{ __('Updated :time', ['time' => $postChannel->insights_fetched_at->timezone(auth()->user()->timezone ?? config('app.timezone'))->translatedFormat('j M Y, g:i A')]) }}

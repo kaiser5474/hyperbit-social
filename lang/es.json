@@ -279,5 +279,6 @@
     "Week": "Semana",
     "List": "Lista",
     "No posts in this period.": "No hay posts en este periodo.",
-    "more": "más"
+    "more": "más",
+    "Meta did not allow reading this Page's metrics. In Meta for Developers, make sure read_insights and pages_read_engagement are in the Facebook Login for Business configuration, and that your Facebook user can view the Page's insights. Then log out, log in with Facebook again, and reconnect the Page. Meta said: :detail": "Meta no dejó leer las métricas de esta Página. En Meta for Developers, revisa que read_insights y pages_read_engagement estén en la configuración de Facebook Login for Business y que tu usuario de Facebook pueda ver las estadísticas de la Página. Luego cierra sesión, entra con Facebook de nuevo y reconecta la Página. Meta dijo: :detail"
 }
