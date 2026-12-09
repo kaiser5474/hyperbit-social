@@ -210,6 +210,19 @@ class Post extends Model
         return $this->scheduled_at->setTimezone($this->timezone)->format('Y-m-d\TH:i');
     }
 
+    public function getStatusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_DRAFT => __('Draft'),
+            self::STATUS_SCHEDULED => __('Status: scheduled'),
+            self::STATUS_PUBLISHING => __('Status: publishing'),
+            self::STATUS_PUBLISHED => __('Status: published'),
+            self::STATUS_FAILED => __('Status: failed'),
+            self::STATUS_CANCELLED => __('Status: cancelled'),
+            default => ucfirst((string) $this->status),
+        };
+    }
+
     public function getStatusBadgeClass(): string
     {
         return match ($this->status) {

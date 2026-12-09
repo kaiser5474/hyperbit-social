@@ -6,7 +6,7 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div class="bg-white rounded-xl border border-gray-200 p-6">
+            <a href="{{ route('accounts.index') }}" class="group block bg-white rounded-xl border border-gray-200 p-6 transition hover:border-indigo-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <div class="flex items-center">
                     <div class="p-3 rounded-lg bg-indigo-100">
                         <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -17,10 +17,13 @@
                         <p class="text-sm text-gray-500">{{ __('Connected Accounts') }}</p>
                         <p class="text-2xl font-bold text-gray-900">{{ $stats['connected_accounts'] }}</p>
                     </div>
+                    <svg class="ml-auto w-5 h-5 text-gray-300 transition group-hover:text-indigo-500 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
                 </div>
-            </div>
+            </a>
 
-            <div class="bg-white rounded-xl border border-gray-200 p-6">
+            <a href="{{ route('posts.index', ['status' => 'scheduled']) }}" class="group block bg-white rounded-xl border border-gray-200 p-6 transition hover:border-blue-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <div class="flex items-center">
                     <div class="p-3 rounded-lg bg-blue-100">
                         <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -31,10 +34,13 @@
                         <p class="text-sm text-gray-500">{{ __('Scheduled') }}</p>
                         <p class="text-2xl font-bold text-gray-900">{{ $stats['scheduled_posts'] }}</p>
                     </div>
+                    <svg class="ml-auto w-5 h-5 text-gray-300 transition group-hover:text-blue-500 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
                 </div>
-            </div>
+            </a>
 
-            <div class="bg-white rounded-xl border border-gray-200 p-6">
+            <a href="{{ route('posts.index', ['status' => 'published']) }}" class="group block bg-white rounded-xl border border-gray-200 p-6 transition hover:border-green-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-green-500">
                 <div class="flex items-center">
                     <div class="p-3 rounded-lg bg-green-100">
                         <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -45,10 +51,13 @@
                         <p class="text-sm text-gray-500">{{ __('Published') }}</p>
                         <p class="text-2xl font-bold text-gray-900">{{ $stats['published_posts'] }}</p>
                     </div>
+                    <svg class="ml-auto w-5 h-5 text-gray-300 transition group-hover:text-green-500 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
                 </div>
-            </div>
+            </a>
 
-            <div class="bg-white rounded-xl border border-gray-200 p-6">
+            <a href="{{ route('posts.index', ['status' => 'failed']) }}" class="group block bg-white rounded-xl border border-gray-200 p-6 transition hover:border-red-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-red-500">
                 <div class="flex items-center">
                     <div class="p-3 rounded-lg bg-red-100">
                         <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -59,8 +68,11 @@
                         <p class="text-sm text-gray-500">{{ __('Failed') }}</p>
                         <p class="text-2xl font-bold text-gray-900">{{ $stats['failed_posts'] }}</p>
                     </div>
+                    <svg class="ml-auto w-5 h-5 text-gray-300 transition group-hover:text-red-500 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -106,7 +118,7 @@
                                 <a href="{{ route('posts.show', $post) }}" class="block p-4 rounded-lg border border-gray-100 hover:bg-gray-50 transition">
                                     <div class="flex items-center justify-between mb-2">
                                         <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium {{ $post->getStatusBadgeClass() }}">
-                                            {{ ucfirst($post->status) }}
+                                            {{ $post->getStatusLabel() }}
                                         </span>
                                         <span class="text-sm text-gray-500">{{ $post->published_at?->diffForHumans() ?? $post->created_at->diffForHumans() }}</span>
                                     </div>

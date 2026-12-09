@@ -379,18 +379,51 @@ class PostController extends Controller
         $user = auth()->user();
 
         $posts = $user->posts()
-            ->whereIn('status', [Post::STATUS_SCHEDULED, Post::STATUS_PUBLISHED])
+            ->whereIn('status', [
+                Post::STATUS_SCHEDULED,
+                Post::STATUS_PUBLISHING,
+                Post::STATUS_PUBLISHED,
+                Post::STATUS_FAILED,
+            ])
             ->with('channels')
             ->get()
-            ->map(fn ($post) => [
-                'id' => $post->id,
-                'title' => \Str::limit($post->content, 50),
-                'start' => $post->scheduled_at?->toIso8601String() ?? $post->published_at?->toIso8601String(),
-                'url' => route('posts.show', $post),
-                'className' => $post->isPublished() ? 'bg-green-500' : 'bg-blue-500',
-            ]);
+            ->map(function (Post $post) {
+                $date = $post->isPublished()
+                    ? ($post->published_at ?? $post->scheduled_at)
+                    : ($post->scheduled_at ?? $post->updated_at);
 
-        return view('posts.calendar', compact('posts'));
+                return [
+                    'id' => $post->id,
+                    'title' => \Str::limit(preg_replace('/\s+/', ' ', $post->content), 80),
+                    'start' => $date?->toIso8601String(),
+                    'url' => route('posts.show', $post),
+                    'classNames' => ['hb-event', 'hb-status-'.$post->status],
+                    'extendedProps' => [
+                        'status' => $post->status,
+                        'statusLabel' => $post->getStatusLabel(),
+                        'content' => \Str::limit($post->content, 280),
+                        'channels' => $post->channels->map(fn ($account) => [
+                            'id' => $account->id,
+                            'platform' => $account->platform,
+                            'name' => $account->platform_name,
+                            'status' => $account->pivot->status,
+                        ])->values(),
+                    ],
+                ];
+            })
+            ->filter(fn (array $event) => $event['start'] !== null)
+            ->values();
+
+        // Channels for the filter: every active account, plus inactive ones
+        // that still have posts on the calendar.
+        $usedAccountIds = $posts->flatMap(fn (array $event) => $event['extendedProps']['channels']->pluck('id'))->unique();
+
+        $accounts = $user->socialAccounts()
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $usedAccountIds))
+            ->orderBy('platform_name')
+            ->get(['id', 'platform', 'platform_name']);
+
+        return view('posts.calendar', compact('posts', 'accounts'));
     }
 
     protected function publishPost(Post $post): void

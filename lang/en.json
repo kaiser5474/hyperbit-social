@@ -5,5 +5,10 @@
     "Facebook Pages": "Facebook Pages",
     "Instagram Accounts": "Instagram Accounts",
     "Linked to": "Linked to",
-    "Already connected": "Already connected"
+    "Already connected": "Already connected",
+    "Status: scheduled": "Scheduled",
+    "Status: publishing": "Publishing",
+    "Status: published": "Published",
+    "Status: failed": "Failed",
+    "Status: cancelled": "Cancelled"
 }

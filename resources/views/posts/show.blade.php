@@ -7,7 +7,7 @@
             <div class="mt-2 flex items-center justify-between gap-4">
                 <h1 class="text-2xl font-bold text-gray-900 text-pretty">{{ __('Post Details') }}</h1>
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $post->getStatusBadgeClass() }}">
-                    {{ ucfirst($post->status) }}
+                    {{ $post->getStatusLabel() }}
                 </span>
             </div>
         </div>

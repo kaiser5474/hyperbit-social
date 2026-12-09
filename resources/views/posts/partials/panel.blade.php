@@ -33,7 +33,7 @@
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center space-x-3 mb-2">
                                 <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium {{ $post->getStatusBadgeClass() }}">
-                                    {{ ucfirst($post->status) }}
+                                    {{ $post->getStatusLabel() }}
                                 </span>
                                 <span class="text-sm text-gray-500">
                                     @if($post->scheduled_at)
