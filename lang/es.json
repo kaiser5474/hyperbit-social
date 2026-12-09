@@ -264,5 +264,20 @@
     "Note: YouTube requires a video; Facebook/Instagram publish video as a Reel": "Nota: YouTube requiere un vídeo; Facebook/Instagram publican el vídeo como Reel",
     "Instagram posts require an image or video.": "Los posts de Instagram requieren una imagen o un vídeo.",
     "Video selected — Instagram will publish as a Reel": "Vídeo seleccionado — Instagram lo publicará como Reel",
-    "Reels tip: vertical 9:16, about 3–90 seconds, MP4 H.264/AAC": "Consejo Reels: vertical 9:16, unos 3–90 segundos, MP4 H.264/AAC"
+    "Reels tip: vertical 9:16, about 3–90 seconds, MP4 H.264/AAC": "Consejo Reels: vertical 9:16, unos 3–90 segundos, MP4 H.264/AAC",
+    "Status: scheduled": "Programado",
+    "Status: publishing": "Publicando",
+    "Status: published": "Publicado",
+    "Status: failed": "Fallido",
+    "Status: cancelled": "Cancelado",
+    "Draft": "Borrador",
+    "Filter by status": "Filtrar por estado",
+    "Account": "Cuenta",
+    "All accounts": "Todas las cuentas",
+    "Today": "Hoy",
+    "Month": "Mes",
+    "Week": "Semana",
+    "List": "Lista",
+    "No posts in this period.": "No hay posts en este periodo.",
+    "more": "más"
 }
