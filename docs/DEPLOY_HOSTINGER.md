@@ -291,6 +291,8 @@ php artisan view:cache
 
 hPanel's Git integration (Websites → Advanced → Git, with auto-deployment on) pulls `main` on every push, but it only copies files: it has no post-deploy hook, and `composer` cannot run on plans where `proc_open` is disabled.
 
+hPanel's Git deployment runs `composer install` before copying files, and aborts the whole deploy if that fails. Remove `proc_open` from **PHP Configuration → disableFunctions** in hPanel so the step can run; otherwise nothing reaches `public_html` and you have to `git pull` over SSH.
+
 HyperBit Social finishes those deploys itself. The scheduler (the same `schedule:run` cron) runs `deploy:post-pull` every minute, in-process. It compares the checked-out commit (read from `.git`, no shell needed) with the last one it handled, and when the code changed it runs:
 
 1. `php artisan migrate --force` (skip with `DEPLOY_AUTO_MIGRATE=false` in `.env`)
