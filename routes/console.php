@@ -21,3 +21,11 @@ Schedule::call(function () {
 })->name('posts:publish-due')
     ->everyMinute()
     ->withoutOverlapping();
+
+// Finish deploys made by Hostinger's Git integration, which only pulls files:
+// when the code on disk changes, run migrations and rebuild caches in-process.
+Schedule::call(function () {
+    Artisan::call('deploy:post-pull');
+})->name('deploy:post-pull')
+    ->everyMinute()
+    ->withoutOverlapping();

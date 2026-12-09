@@ -287,6 +287,31 @@ php artisan route:cache
 php artisan view:cache
 ```
 
+### Automatic deploys from GitHub (hPanel Git)
+
+hPanel's Git integration (Websites → Advanced → Git, with auto-deployment on) pulls `main` on every push, but it only copies files: it has no post-deploy hook, and `composer` cannot run on plans where `proc_open` is disabled.
+
+HyperBit Social finishes those deploys itself. The scheduler (the same `schedule:run` cron) runs `deploy:post-pull` every minute, in-process. It compares the checked-out commit (read from `.git`, no shell needed) with the last one it handled, and when the code changed it runs:
+
+1. `php artisan migrate --force` (skip with `DEPLOY_AUTO_MIGRATE=false` in `.env`)
+2. `php artisan config:cache`
+3. `php artisan route:cache`
+4. `php artisan view:cache`
+
+So a push to `main` is live within about a minute of Hostinger's pull. Things it cannot do:
+
+- **Composer.** If `composer.lock` changed, it writes an error to `storage/logs/laravel.log` and `vendor/` must be updated by hand (or uploaded).
+- **Backups.** Take a database backup yourself before merging a PR with migrations.
+- **Frontend.** Vite assets are committed in `public/build`, so rebuild them locally before pushing.
+
+Check the result with an API token:
+
+```bash
+curl https://social.hyperbitit.com/api/v1/version -H "Authorization: Bearer YOUR_API_TOKEN"
+```
+
+`data.commit` is the commit on disk and `data.post_pull.up_to_date` says whether the steps above ran for it. To run them by hand: `php artisan deploy:post-pull --force`.
+
 ### Facebook / Instagram Reels and HTTP 429
 
 Shared hosts often rate-limit Meta’s media fetcher. Symptoms:

@@ -77,6 +77,33 @@ curl -X GET https://your-domain.com/api/v1/channels \
 
 ---
 
+### Deployed Version
+
+Which commit is deployed, and whether the post-pull steps (migrations and caches) ran for it.
+
+```http
+GET /api/v1/version
+```
+
+#### Response
+
+```json
+{
+  "data": {
+    "commit": "6852091e4f...",
+    "post_pull": {
+      "up_to_date": true,
+      "commit": "6852091e4f...",
+      "applied_at": "2026-12-09T18:01:00+00:00",
+      "steps": ["migrate", "config:cache", "route:cache", "view:cache"],
+      "composer_lock_changed": false
+    }
+  }
+}
+```
+
+---
+
 ### Create Post
 
 Create and optionally schedule a new post.
