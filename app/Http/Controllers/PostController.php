@@ -26,19 +26,82 @@ class PostController extends Controller
     {
         $user = auth()->user();
 
-        $query = $user->posts()->withCount('channels');
+        $filters = [
+            'status' => $request->string('status')->toString(),
+            'account' => $request->integer('account') ?: null,
+            'platform' => $request->string('platform')->toString(),
+            'media' => $request->string('media')->toString(),
+            'from' => $request->string('from')->toString(),
+            'to' => $request->string('to')->toString(),
+            'q' => trim($request->string('q')->toString()),
+            'sort' => $request->string('sort')->toString() === 'oldest' ? 'oldest' : 'newest',
+        ];
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
+        $query = $user->posts()->withCount('channels')->with('channels');
+
+        if ($filters['status'] !== '') {
+            $query->where('status', $filters['status']);
         }
 
-        $posts = $query->orderByDesc('created_at')->paginate(20)->withQueryString();
+        $account = $filters['account'] ? $user->socialAccounts()->find($filters['account']) : null;
+
+        if ($account) {
+            $query->whereHas('channels', fn ($q) => $q->whereKey($account->id));
+        }
+
+        $platforms = [
+            SocialAccount::PLATFORM_FACEBOOK_PAGE,
+            SocialAccount::PLATFORM_INSTAGRAM_BUSINESS,
+            SocialAccount::PLATFORM_YOUTUBE,
+            SocialAccount::PLATFORM_THREADS,
+        ];
+
+        if (in_array($filters['platform'], $platforms, true)) {
+            $query->whereHas('channels', fn ($q) => $q->where('platform', $filters['platform']));
+        }
+
+        match ($filters['media']) {
+            'video' => $query->whereNotNull('video_path')->where('video_path', '!=', ''),
+            'image' => $query->whereNotNull('media_path')->where('media_path', '!=', ''),
+            'text' => $query->where(fn ($q) => $q->whereNull('media_path')->orWhere('media_path', ''))
+                ->where(fn ($q) => $q->whereNull('video_path')->orWhere('video_path', '')),
+            default => null,
+        };
+
+        if ($filters['q'] !== '') {
+            $query->where('content', 'like', '%'.addcslashes($filters['q'], '%_\\').'%');
+        }
+
+        // Filter and sort on the date the post shows: published, else scheduled, else created.
+        $dateExpression = 'COALESCE(published_at, scheduled_at, created_at)';
+        $timezone = $user->timezone ?: config('app.timezone');
+
+        foreach (['from' => 'startOfDay', 'to' => 'endOfDay'] as $key => $edge) {
+            if ($filters[$key] === '') {
+                continue;
+            }
+
+            try {
+                $date = Carbon::createFromFormat('Y-m-d', $filters[$key], $timezone)->{$edge}()->utc();
+                $query->whereRaw($dateExpression.($key === 'from' ? ' >= ?' : ' <= ?'), [$date->toDateTimeString()]);
+            } catch (\Throwable) {
+                $filters[$key] = '';
+            }
+        }
+
+        $posts = $query
+            ->orderByRaw($dateExpression.($filters['sort'] === 'oldest' ? ' asc' : ' desc'))
+            ->orderBy('id', $filters['sort'] === 'oldest' ? 'asc' : 'desc')
+            ->paginate(20)
+            ->withQueryString();
+
+        $accounts = $user->socialAccounts()->orderBy('platform_name')->get(['id', 'platform', 'platform_name']);
 
         $view = $request->header('X-Posts-Panel') === '1'
             ? 'posts.partials.panel'
             : 'posts.index';
 
-        return view($view, compact('posts'));
+        return view($view, compact('posts', 'account', 'accounts', 'filters', 'timezone'));
     }
 
     public function create(): View

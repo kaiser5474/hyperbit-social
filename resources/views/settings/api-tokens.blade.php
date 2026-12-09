@@ -120,7 +120,7 @@
                                     @endif
                                 </div>
                             </div>
-                            <form action="{{ route('settings.api-tokens.destroy', $token) }}" method="POST" onsubmit="return confirm('{{ __('Are you sure you want to revoke this token?') }}');">
+                            <form action="{{ route('settings.api-tokens.destroy', $token) }}" method="POST" data-confirm="{{ __('Any script or integration using this token will stop working right away.') }}" data-confirm-title="{{ __('Revoke this token?') }}" data-confirm-button="{{ __('Revoke') }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="text-red-600 hover:text-red-800 text-sm font-medium">
