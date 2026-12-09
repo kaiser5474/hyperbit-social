@@ -16,6 +16,8 @@
         <div
             x-data="postIndex"
             @click="handleClick($event)"
+            @submit="handleSubmit($event)"
+            @change="handleChange($event)"
             :class="{ 'opacity-60 pointer-events-none': loading }"
             :aria-busy="loading"
         >

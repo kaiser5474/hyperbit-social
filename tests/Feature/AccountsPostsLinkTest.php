@@ -38,7 +38,7 @@ class AccountsPostsLinkTest extends TestCase
             ->assertSee('Solo en Facebook')
             ->assertDontSee('Solo en Instagram')
             ->assertSee('Pagina Uno')
-            ->assertSee(route('posts.index', ['status' => 'failed', 'account' => $page->id]));
+            ->assertSee(route('posts.index', ['account' => $page->id, 'status' => 'failed']));
     }
 
     public function test_cannot_filter_by_another_users_account(): void

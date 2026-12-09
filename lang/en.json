@@ -10,5 +10,9 @@
     "Status: publishing": "Publishing",
     "Status: published": "Published",
     "Status: failed": "Failed",
-    "Status: cancelled": "Cancelled"
+    "Status: cancelled": "Cancelled",
+    "Channel: pending": "Pending",
+    "Channel: publishing": "Publishing",
+    "Channel: published": "Published",
+    "Channel: failed": "Failed"
 }
