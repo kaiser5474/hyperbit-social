@@ -130,5 +130,26 @@
             </div>
         </footer>
     </div>
+    {{-- Confirmation dialog for forms with data-confirm (see resources/js/confirm-dialog.js) --}}
+    <div id="confirm-dialog" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+        <div class="absolute inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity opacity-0" data-confirm-backdrop></div>
+        <div class="relative w-full max-w-md scale-95 rounded-2xl bg-white p-6 opacity-0 shadow-xl transition" data-confirm-panel>
+            <div class="flex items-start gap-4">
+                <div class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-red-100">
+                    <svg class="h-6 w-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m0 3.75h.008M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h2 id="confirm-dialog-title" class="text-lg font-semibold text-gray-900" data-confirm-title-text>{{ __('Are you sure?') }}</h2>
+                    <p id="confirm-dialog-message" class="mt-1 text-sm text-gray-600" data-confirm-message></p>
+                </div>
+            </div>
+            <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button type="button" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-confirm-cancel data-default-label="{{ __('Cancel') }}">{{ __('Cancel') }}</button>
+                <button type="button" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2" data-confirm-accept data-default-label="{{ __('Confirm') }}">{{ __('Confirm') }}</button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

@@ -21,7 +21,10 @@ class AccountsPostsLinkTest extends TestCase
             ->assertOk()
             ->assertSee('href="'.route('posts.index', ['account' => $page->id]).'"', false)
             ->assertSee(route('accounts.refresh', $page), false)
-            ->assertSee(route('accounts.destroy', $page), false);
+            ->assertSee(route('accounts.destroy', $page), false)
+            ->assertSee('data-confirm=', false)
+            ->assertSee('id="confirm-dialog"', false)
+            ->assertDontSee('return confirm(', false);
     }
 
     public function test_posts_list_filters_by_account(): void

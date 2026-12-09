@@ -129,7 +129,9 @@
                                         </svg>
                                     </button>
                                 </form>
-                                <form action="{{ route('accounts.destroy', $account) }}" method="POST" class="inline" onsubmit="return confirm('{{ __('Are you sure you want to disconnect this account?') }}')">
+                                <form action="{{ route('accounts.destroy', $account) }}" method="POST" class="inline" data-confirm="{{ __('Posts already published stay on :name, but the history and scheduled posts of this account in HyperBit Social will be removed. To use it again you will have to reconnect it.', ['name' => $account->platform_name]) }}"
+                                      data-confirm-title="{{ __('Disconnect :name?', ['name' => $account->platform_name]) }}"
+                                      data-confirm-button="{{ __('Disconnect') }}">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="text-gray-400 hover:text-red-600" title="{{ __('Disconnect') }}">

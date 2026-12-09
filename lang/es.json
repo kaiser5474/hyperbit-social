@@ -307,5 +307,18 @@
     "Created on": "Creado el",
     "Video": "Vídeo",
     "Image": "Imagen",
-    "View": "Ver"
+    "View": "Ver",
+    "Disconnect :name?": "¿Desconectar :name?",
+    "Cancel this scheduled post?": "¿Cancelar este post programado?",
+    "Cancel post": "Cancelar post",
+    "Keep it": "Mantenerlo",
+    "This removes the post from HyperBit Social. Copies already published on the networks are not deleted.": "Se elimina el post de HyperBit Social. Lo que ya se publicó en las redes no se borra.",
+    "Delete this post?": "¿Eliminar este post?",
+    "Any script or integration using this token will stop working right away.": "Cualquier script o integración que use este token dejará de funcionar al instante.",
+    "Revoke this token?": "¿Revocar este token?",
+    "Revoke": "Revocar",
+    "Are you sure?": "¿Estás seguro?",
+    "Confirm": "Confirmar",
+    "Posts already published stay on :name, but the history and scheduled posts of this account in HyperBit Social will be removed. To use it again you will have to reconnect it.": "Lo ya publicado sigue en :name, pero el historial y los posts programados de esta cuenta en HyperBit Social se borrarán. Para volver a usarla tendrás que conectarla otra vez.",
+    "The post will not be published.": "El post no se publicará."
 }
