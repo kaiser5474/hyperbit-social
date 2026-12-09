@@ -219,7 +219,7 @@
                 @endif
 
                 @if($post->canBeCancelled())
-                    <form action="{{ route('posts.cancel', $post) }}" method="POST" class="inline" onsubmit="return confirm('{{ __('Are you sure you want to cancel this scheduled post?') }}')">
+                    <form action="{{ route('posts.cancel', $post) }}" method="POST" class="inline" data-confirm="{{ __('The post will not be published.') }}" data-confirm-title="{{ __('Cancel this scheduled post?') }}" data-confirm-button="{{ __('Cancel post') }}" data-confirm-cancel="{{ __('Keep it') }}">
                         @csrf
                         <button type="submit" class="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                             <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -272,7 +272,7 @@
                 @endif
             </div>
 
-            <form action="{{ route('posts.destroy', $post) }}" method="POST" class="inline" onsubmit="return confirm('{{ __('Are you sure you want to delete this post?') }}')">
+            <form action="{{ route('posts.destroy', $post) }}" method="POST" class="inline" data-confirm="{{ __('This removes the post from HyperBit Social. Copies already published on the networks are not deleted.') }}" data-confirm-title="{{ __('Delete this post?') }}" data-confirm-button="{{ __('Delete') }}">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="inline-flex items-center px-4 py-2 text-red-600 font-medium hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded">

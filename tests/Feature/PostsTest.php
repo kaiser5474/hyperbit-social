@@ -352,15 +352,16 @@ class PostsTest extends TestCase
             $user = User::factory()->create();
             $posts = Post::factory(3)->create(['user_id' => $user->id]);
 
-            foreach ($posts as $post) {
-                $account = SocialAccount::factory()->create(['user_id' => $user->id]);
+            foreach ($posts as $i => $post) {
+                $account = SocialAccount::factory()->create(['user_id' => $user->id, 'platform_name' => 'Canal '.$i]);
                 $post->channels()->attach($account->id, ['status' => 'pending']);
             }
 
             $this->actingAs($user)
                 ->get('/posts')
                 ->assertOk()
-                ->assertSee('1 '.__('channel(s)'));
+                ->assertSee('Canal 0')
+                ->assertSee('Canal 2');
         } finally {
             Model::preventLazyLoading(false);
         }
