@@ -106,6 +106,33 @@ class MetaApiException extends Exception
         return __('An error occurred while communicating with Meta. Please try again.');
     }
 
+    /**
+     * Message for a failed metrics (insights) request. Unlike publishing errors,
+     * a permission error here usually means read_insights is missing from the
+     * Meta login configuration, so say that and include Meta's own text.
+     */
+    public function getInsightsFriendlyMessage(): string
+    {
+        if ($this->isPermissionError()) {
+            return __('Meta did not allow reading this Page\'s metrics. In Meta for Developers, make sure read_insights and pages_read_engagement are in the Facebook Login for Business configuration, and that your Facebook user can view the Page\'s insights. Then log out, log in with Facebook again, and reconnect the Page. Meta said: :detail', [
+                'detail' => $this->getMetaDetail(),
+            ]);
+        }
+
+        return $this->getUserFriendlyMessage();
+    }
+
+    public function getMetaDetail(): string
+    {
+        $detail = trim($this->getMessage());
+
+        if ($this->code && ! str_contains($detail, '#'.$this->code)) {
+            $detail = "(#{$this->code}) {$detail}";
+        }
+
+        return mb_strimwidth($detail, 0, 300, '…');
+    }
+
     public function isInvalidInsightsMetric(): bool
     {
         if ($this->code !== 100) {

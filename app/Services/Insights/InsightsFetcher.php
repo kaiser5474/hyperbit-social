@@ -56,7 +56,10 @@ class InsightsFetcher
                 return;
             }
 
-            $channel->storeInsights($metrics);
+            $note = $metrics['note'] ?? null;
+            unset($metrics['note']);
+
+            $channel->storeInsights($metrics, $note);
         } catch (MetaApiException $e) {
             Log::warning('Failed to fetch channel insights', [
                 'post_channel_id' => $channel->id,
@@ -65,7 +68,7 @@ class InsightsFetcher
                 'code' => $e->getCode(),
             ]);
 
-            $channel->storeInsightsError($e->getUserFriendlyMessage());
+            $channel->storeInsightsError($e->getInsightsFriendlyMessage());
         } catch (\Throwable $e) {
             Log::error('Unexpected insights fetch error', [
                 'post_channel_id' => $channel->id,
@@ -86,9 +89,50 @@ class InsightsFetcher
     }
 
     /**
-     * @return array{reach: ?int, views: ?int, likes: ?int, comments: ?int, shares: ?int}
+     * @return array{reach: ?int, views: ?int, likes: ?int, comments: ?int, shares: ?int, note: ?string}
      */
     protected function fetchFacebook(PostChannel $channel, SocialAccount $account): array
+    {
+        $byName = [];
+        $insightsError = null;
+
+        try {
+            $byName = $this->mapInsightValues($this->facebookInsightRows($channel, $account));
+        } catch (MetaApiException $e) {
+            if (! $e->isPermissionError()) {
+                throw $e;
+            }
+
+            // Reach and views need read_insights; reactions, comments and shares
+            // do not, so keep going and show what Meta does allow.
+            $insightsError = $e;
+        }
+
+        try {
+            $engagement = $this->client->getFacebookPostEngagement(
+                $channel->platform_post_id,
+                $account->access_token
+            );
+        } catch (MetaApiException $e) {
+            throw $insightsError ?? $e;
+        }
+
+        return [
+            'reach' => $byName['post_total_media_view_unique'] ?? null,
+            'views' => $byName['post_media_view'] ?? null,
+            'likes' => $this->nestedCount($engagement, 'reactions'),
+            'comments' => $this->nestedCount($engagement, 'comments'),
+            'shares' => isset($engagement['shares']['count'])
+                ? (int) $engagement['shares']['count']
+                : null,
+            'note' => $insightsError?->getInsightsFriendlyMessage(),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function facebookInsightRows(PostChannel $channel, SocialAccount $account): array
     {
         try {
             $insights = $this->client->getFacebookPostInsights(
@@ -112,22 +156,7 @@ class InsightsFetcher
             );
         }
 
-        $byName = $this->mapInsightValues($insights['data'] ?? []);
-
-        $engagement = $this->client->getFacebookPostEngagement(
-            $channel->platform_post_id,
-            $account->access_token
-        );
-
-        return [
-            'reach' => $byName['post_total_media_view_unique'] ?? null,
-            'views' => $byName['post_media_view'] ?? null,
-            'likes' => $this->nestedCount($engagement, 'reactions'),
-            'comments' => $this->nestedCount($engagement, 'comments'),
-            'shares' => isset($engagement['shares']['count'])
-                ? (int) $engagement['shares']['count']
-                : null,
-        ];
+        return $insights['data'] ?? [];
     }
 
     /**

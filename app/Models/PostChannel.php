@@ -83,6 +83,15 @@ class PostChannel extends Model
         return $this->status === self::STATUS_FAILED;
     }
 
+    public function hasAnyInsightValue(): bool
+    {
+        return $this->insights_reach !== null
+            || $this->insights_views !== null
+            || $this->insights_likes !== null
+            || $this->insights_comments !== null
+            || $this->insights_shares !== null;
+    }
+
     public function hasInsights(): bool
     {
         return $this->insights_fetched_at !== null && $this->insights_error === null;
@@ -125,7 +134,7 @@ class PostChannel extends Model
     /**
      * @param  array{reach: ?int, views: ?int, likes: ?int, comments: ?int, shares: ?int}  $metrics
      */
-    public function storeInsights(array $metrics): void
+    public function storeInsights(array $metrics, ?string $note = null): void
     {
         $this->update([
             'insights_reach' => $metrics['reach'] ?? null,
@@ -134,7 +143,7 @@ class PostChannel extends Model
             'insights_comments' => $metrics['comments'] ?? null,
             'insights_shares' => $metrics['shares'] ?? null,
             'insights_fetched_at' => now(),
-            'insights_error' => null,
+            'insights_error' => $note,
         ]);
     }
 

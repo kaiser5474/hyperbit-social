@@ -120,6 +120,50 @@ class InsightsFetcherTest extends TestCase
         $channel->refresh();
         $this->assertNotNull($channel->insights_error);
         $this->assertNotNull($channel->insights_fetched_at);
+        $this->assertStringContainsString('read_insights', $channel->insights_error);
+        $this->assertStringContainsString('(#200) Requires read_insights permission', $channel->insights_error);
+    }
+
+    public function test_keeps_facebook_engagement_when_insights_permission_is_missing(): void
+    {
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/insights')) {
+                return Http::response([
+                    'error' => [
+                        'message' => '(#10) Application does not have permission for this action',
+                        'type' => 'OAuthException',
+                        'code' => 10,
+                    ],
+                ], 403);
+            }
+
+            return Http::response([
+                'reactions' => ['summary' => ['total_count' => 12]],
+                'comments' => ['summary' => ['total_count' => 2]],
+                'shares' => ['count' => 1],
+            ]);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->published()->create(['user_id' => $user->id]);
+        $channel = PostChannel::factory()->published()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+            'platform_post_id' => '111_222',
+        ]);
+
+        app(InsightsFetcher::class)->refreshChannel($channel);
+
+        $channel->refresh();
+        $this->assertNull($channel->insights_reach);
+        $this->assertNull($channel->insights_views);
+        $this->assertSame(12, $channel->insights_likes);
+        $this->assertSame(2, $channel->insights_comments);
+        $this->assertSame(1, $channel->insights_shares);
+        $this->assertTrue($channel->hasAnyInsightValue());
+        $this->assertStringContainsString('read_insights', (string) $channel->insights_error);
+        $this->assertStringContainsString('Application does not have permission', (string) $channel->insights_error);
     }
 
     public function test_skips_fresh_cache_unless_forced(): void
