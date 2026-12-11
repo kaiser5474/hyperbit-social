@@ -33,6 +33,9 @@ class UpdatePostRequest extends FormRequest
             'youtube_title' => ['nullable', 'string', 'max:100'],
             'youtube_privacy' => ['nullable', 'in:public,unlisted,private'],
             'youtube_tags' => ['nullable', 'string', 'max:500'],
+            'youtube_made_for_kids' => ['nullable', 'in:0,1'],
+            'thumbnail' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'remove_thumbnail' => ['nullable', 'boolean'],
         ];
     }
 
@@ -45,6 +48,8 @@ class UpdatePostRequest extends FormRequest
             'media.max' => __('Image must be less than 10MB.'),
             'video.mimetypes' => __('Please upload a valid video (MP4, MOV, AVI, WebM, or MKV).'),
             'video.max' => __('Video must be less than 100MB (shared hosting upload limit).'),
+            'thumbnail.mimes' => __('YouTube thumbnail must be a JPG or PNG image.'),
+            'thumbnail.max' => __('YouTube thumbnail must be 2MB or smaller.'),
             'channels.required' => __('Please select at least one channel.'),
             'channels.min' => __('Please select at least one channel.'),
             'scheduled_at.after' => __('Scheduled time must be in the future.'),
@@ -66,6 +71,7 @@ class UpdatePostRequest extends FormRequest
             function (Validator $validator) {
                 $this->validateInstagramRequiresMedia($validator);
                 $this->validateYouTubeFields($validator);
+                $this->validateYouTubeMadeForKids($validator, $this->input('channels', []));
             },
         ];
     }

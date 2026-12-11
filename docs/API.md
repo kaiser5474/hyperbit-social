@@ -125,6 +125,9 @@ POST /api/v1/posts
 | `youtube_title` | string | No | YouTube title (max 100). Defaults to the first line of `content`. |
 | `youtube_privacy` | string | No | `public`, `unlisted`, or `private`. Default: `public`. |
 | `youtube_tags` | array/string | No | Tags as JSON array or comma-separated string (max 15). |
+| `youtube_made_for_kids` | boolean | No | YouTube “made for kids” flag. When omitted/`null`, uses the channel default (Accounts → YouTube settings), otherwise `false`. |
+| `thumbnail` | file | No | Custom YouTube thumbnail upload (multipart). JPG or PNG, max 2MB. Applied via `thumbnails.set` after a successful video upload. |
+| `thumbnail_url` | string | No | URL of a JPG/PNG thumbnail to download (max 2MB). Cannot be combined with `thumbnail`. |
 | `scheduled_at` | string | No | ISO 8601 datetime with timezone. If omitted, publishes immediately (YouTube is queued via scheduler). |
 
 #### Notes
@@ -136,9 +139,12 @@ POST /api/v1/posts
 - **YouTube requires a video** — text/image-only posts targeting a YouTube channel will fail validation
 - Either `image` or `image_url` can be provided, not both
 - Either `video` or `video_url` can be provided, not both
+- Either `thumbnail` or `thumbnail_url` can be provided, not both
+- If `thumbnails.set` fails after the video upload (e.g. channel not verified for custom thumbnails), the post still counts as **published** and the channel entry includes a `warning` with YouTube’s error message
 - `scheduled_at` must be in the future
 - YouTube uploads are processed by the scheduler (`posts:publish-due`) to respect shared hosting timeouts
 - Videos from **unverified Google API projects** are forced to **private** until Google completes the API audit
+- Custom thumbnails require a **verified** YouTube channel; `thumbnails.set` uses the existing `youtube.upload` OAuth scope (no reconnect required for this feature)
 
 #### Meta permissions (Facebook / Instagram)
 
@@ -245,8 +251,23 @@ curl -X POST https://your-domain.com/api/v1/posts \
   -F "youtube_title=Product Demo" \
   -F "youtube_privacy=unlisted" \
   -F "youtube_tags=demo,product" \
+  -F "youtube_made_for_kids=true" \
+  -F "thumbnail=@/path/to/thumb.jpg" \
   -F "video=@/path/to/video.mp4"
 ```
+
+---
+
+### Update Post
+
+Update a draft or scheduled post (YouTube fields, video, thumbnail, schedule, channels).
+
+```http
+PATCH /api/v1/posts/{id}
+PUT /api/v1/posts/{id}
+```
+
+Accepts the same YouTube fields as create (`youtube_made_for_kids`, `thumbnail`, `thumbnail_url`, etc.). Set `remove_thumbnail=true` to clear an existing custom thumbnail. Only posts that can still be edited (`draft` / `scheduled`) are accepted.
 
 ---
 
@@ -266,6 +287,12 @@ GET /api/v1/posts/{id}
     "id": 123,
     "content": "Hello, world!",
     "media_url": "https://your-domain.com/storage/posts/abc123.jpg",
+    "video_url": null,
+    "youtube_title": null,
+    "youtube_privacy": "public",
+    "youtube_tags": null,
+    "youtube_made_for_kids": null,
+    "thumbnail_url": null,
     "status": "published",
     "scheduled_at": "2026-12-15T10:00:00+00:00",
     "published_at": "2026-12-15T10:00:15+00:00",
@@ -279,6 +306,7 @@ GET /api/v1/posts/{id}
         "platform_post_id": "12345678_87654321",
         "permalink": "https://www.facebook.com/mybusinesspage/posts/87654321",
         "error": null,
+        "warning": null,
         "published_at": "2026-12-15T10:00:15+00:00"
       }
     ]
@@ -305,6 +333,10 @@ GET /api/v1/posts/{id}
 | `publishing` | Currently publishing (Instagram container processing) |
 | `published` | Successfully published |
 | `failed` | Publishing failed — check `error` field |
+
+`youtube_made_for_kids` on the post is `null` when the channel default should be used. Channel responses may include `warning` (non-fatal), e.g. when a custom thumbnail could not be applied after a successful YouTube upload.
+
+`GET /api/v1/channels` includes `youtube_made_for_kids` for YouTube channels (the per-channel default).
 
 #### Example
 

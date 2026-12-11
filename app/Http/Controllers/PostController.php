@@ -142,6 +142,15 @@ class PostController extends Controller
             $videoUrl = url('storage/'.$videoPath);
         }
 
+        $thumbnailPath = null;
+        $thumbnailUrl = null;
+
+        if ($request->hasFile('thumbnail')) {
+            $file = $request->file('thumbnail');
+            $thumbnailPath = $file->store('posts/thumbnails', 'public');
+            $thumbnailUrl = url('storage/'.$thumbnailPath);
+        }
+
         $includesYouTube = SocialAccount::whereIn('id', $data['channels'])
             ->where('platform', SocialAccount::PLATFORM_YOUTUBE)
             ->exists();
@@ -174,6 +183,9 @@ class PostController extends Controller
             'youtube_title' => $data['youtube_title'] ?? null,
             'youtube_privacy' => $data['youtube_privacy'] ?? 'public',
             'youtube_tags' => $request->parsedYouTubeTags(),
+            'youtube_made_for_kids' => $request->parsedYouTubeMadeForKids(),
+            'youtube_thumbnail_path' => $thumbnailPath,
+            'youtube_thumbnail_url' => $thumbnailUrl,
             'scheduled_at' => $scheduledAt,
             'timezone' => $data['timezone'] ?? $user->timezone,
             'status' => $status,
@@ -322,6 +334,23 @@ class PostController extends Controller
             $videoUrl = null;
         }
 
+        $thumbnailPath = $post->youtube_thumbnail_path;
+        $thumbnailUrl = $post->youtube_thumbnail_url;
+
+        if ($request->hasFile('thumbnail')) {
+            if ($post->youtube_thumbnail_path) {
+                Storage::disk('public')->delete($post->youtube_thumbnail_path);
+            }
+
+            $file = $request->file('thumbnail');
+            $thumbnailPath = $file->store('posts/thumbnails', 'public');
+            $thumbnailUrl = url('storage/'.$thumbnailPath);
+        } elseif ($request->boolean('remove_thumbnail') && $post->youtube_thumbnail_path) {
+            Storage::disk('public')->delete($post->youtube_thumbnail_path);
+            $thumbnailPath = null;
+            $thumbnailUrl = null;
+        }
+
         $scheduledAt = $post->scheduled_at;
         $status = $post->status;
 
@@ -342,6 +371,9 @@ class PostController extends Controller
             'youtube_title' => $data['youtube_title'] ?? $post->youtube_title,
             'youtube_privacy' => $data['youtube_privacy'] ?? $post->youtube_privacy ?? 'public',
             'youtube_tags' => $request->parsedYouTubeTags(),
+            'youtube_made_for_kids' => $request->parsedYouTubeMadeForKids(),
+            'youtube_thumbnail_path' => $thumbnailPath,
+            'youtube_thumbnail_url' => $thumbnailUrl,
             'scheduled_at' => $scheduledAt,
             'timezone' => $data['timezone'] ?? $user->timezone,
             'status' => $status,
@@ -365,6 +397,10 @@ class PostController extends Controller
 
         if ($post->video_path) {
             Storage::disk('public')->delete($post->video_path);
+        }
+
+        if ($post->youtube_thumbnail_path) {
+            Storage::disk('public')->delete($post->youtube_thumbnail_path);
         }
 
         $post->delete();
@@ -508,7 +544,11 @@ class PostController extends Controller
             $result = $this->publisherManager->publish($postChannel);
 
             if ($result->success) {
-                $postChannel->markAsPublished($result->platformPostId, $result->permalink);
+                $postChannel->markAsPublished(
+                    $result->platformPostId,
+                    $result->permalink,
+                    $result->warningMessage
+                );
             } elseif ($result->needsPolling) {
                 $postChannel->setContainer($result->containerId, $result->containerStatus);
                 $allSuccessful = false;

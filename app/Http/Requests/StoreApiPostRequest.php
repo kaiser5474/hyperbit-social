@@ -30,6 +30,9 @@ class StoreApiPostRequest extends FormRequest
             'youtube_title' => ['nullable', 'string', 'max:100'],
             'youtube_privacy' => ['nullable', 'in:public,unlisted,private'],
             'youtube_tags' => ['nullable'],
+            'youtube_made_for_kids' => ['nullable', 'boolean'],
+            'thumbnail' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'thumbnail_url' => ['nullable', 'url', 'max:2048'],
             'scheduled_at' => ['nullable', 'date'],
         ];
     }
@@ -93,6 +96,8 @@ class StoreApiPostRequest extends FormRequest
             $this->validateContentLengthPerPlatform($validator);
             $this->validateYouTubeApiFields($validator);
             $this->validateExclusiveMedia($validator);
+            $this->validateYouTubeThumbnailExclusive($validator);
+            $this->validateYouTubeMadeForKids($validator, $this->input('channel_ids', []));
         });
     }
 

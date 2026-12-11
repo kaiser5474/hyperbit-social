@@ -55,6 +55,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [AccountController::class, 'index'])->name('index');
         Route::get('/connect', [AccountController::class, 'connect'])->name('connect');
         Route::post('/store', [AccountController::class, 'store'])->name('store');
+        Route::put('/{account}', [AccountController::class, 'update'])->name('update');
         Route::delete('/{account}', [AccountController::class, 'destroy'])->name('destroy');
         Route::post('/{account}/refresh', [AccountController::class, 'refresh'])->name('refresh');
     });

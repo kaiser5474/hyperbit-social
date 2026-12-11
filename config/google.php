@@ -42,6 +42,8 @@ return [
     'token_url' => 'https://oauth2.googleapis.com/token',
     'api_url' => 'https://www.googleapis.com/youtube/v3',
     'upload_url' => 'https://www.googleapis.com/upload/youtube/v3/videos',
+    // thumbnails.set is covered by youtube.upload — no extra OAuth scope required.
+    'upload_url_thumbnails' => 'https://www.googleapis.com/upload/youtube/v3/thumbnails/set',
 
     /*
     |--------------------------------------------------------------------------

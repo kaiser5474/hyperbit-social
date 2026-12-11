@@ -344,4 +344,277 @@ class YouTubePublisherTest extends TestCase
 
         $this->assertSame('Hello World Title', $post->getYouTubeTitle());
     }
+
+    public function test_made_for_kids_resolves_post_over_channel_over_false(): void
+    {
+        $accountDefaultFalse = SocialAccount::factory()->youtube()->make([
+            'youtube_made_for_kids' => false,
+        ]);
+        $accountDefaultTrue = SocialAccount::factory()->youtube()->make([
+            'youtube_made_for_kids' => true,
+        ]);
+
+        $postInherit = Post::factory()->make(['youtube_made_for_kids' => null]);
+        $this->assertFalse($postInherit->resolveYouTubeMadeForKids($accountDefaultFalse));
+        $this->assertTrue($postInherit->resolveYouTubeMadeForKids($accountDefaultTrue));
+        $this->assertFalse($postInherit->resolveYouTubeMadeForKids(null));
+
+        $postOverrideTrue = Post::factory()->make(['youtube_made_for_kids' => true]);
+        $this->assertTrue($postOverrideTrue->resolveYouTubeMadeForKids($accountDefaultFalse));
+
+        $postOverrideFalse = Post::factory()->make(['youtube_made_for_kids' => false]);
+        $this->assertFalse($postOverrideFalse->resolveYouTubeMadeForKids($accountDefaultTrue));
+    }
+
+    public function test_publish_sends_resolved_made_for_kids_in_upload_metadata(): void
+    {
+        $videoPath = $this->createVideoOnDisk();
+        $capturedBody = null;
+
+        Http::fake(function (Request $request) use (&$capturedBody) {
+            $url = $request->url();
+
+            if (str_contains($url, 'upload/youtube/v3/videos') && $request->method() === 'POST') {
+                $capturedBody = $request->data();
+
+                return Http::response([], 200, [
+                    'Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=mfk',
+                ]);
+            }
+
+            if (str_contains($url, 'upload_id=mfk') && $request->method() === 'PUT') {
+                return Http::response(['id' => 'yt_mfk_123']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected']], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'youtube_made_for_kids' => true,
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+            'youtube_made_for_kids' => null,
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $result = app(YouTubePublisher::class)->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertIsArray($capturedBody);
+        $this->assertTrue(data_get($capturedBody, 'status.selfDeclaredMadeForKids'));
+    }
+
+    public function test_sets_custom_thumbnail_after_successful_upload(): void
+    {
+        $videoPath = $this->createVideoOnDisk();
+        Storage::disk('public')->put('posts/thumbnails/thumb.jpg', str_repeat('t', 128));
+        $thumbnailRequests = 0;
+
+        Http::fake(function (Request $request) use (&$thumbnailRequests) {
+            $url = $request->url();
+
+            if (str_contains($url, 'upload/youtube/v3/videos') && $request->method() === 'POST') {
+                return Http::response([], 200, [
+                    'Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=thumb-ok',
+                ]);
+            }
+
+            if (str_contains($url, 'upload_id=thumb-ok') && $request->method() === 'PUT') {
+                return Http::response(['id' => 'yt_thumb_ok']);
+            }
+
+            if (str_contains($url, 'thumbnails/set') && $request->method() === 'POST') {
+                $thumbnailRequests++;
+                $this->assertStringContainsString('videoId=yt_thumb_ok', $url);
+
+                return Http::response([
+                    'kind' => 'youtube#thumbnailSetResponse',
+                    'items' => [],
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected']], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+            'youtube_thumbnail_path' => 'posts/thumbnails/thumb.jpg',
+            'youtube_thumbnail_url' => 'https://example.com/storage/posts/thumbnails/thumb.jpg',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $result = app(YouTubePublisher::class)->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertNull($result->warningMessage);
+        $this->assertSame(1, $thumbnailRequests);
+    }
+
+    public function test_thumbnail_set_failure_still_publishes_with_warning(): void
+    {
+        $videoPath = $this->createVideoOnDisk();
+        Storage::disk('public')->put('posts/thumbnails/thumb.jpg', str_repeat('t', 128));
+
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'upload/youtube/v3/videos') && $request->method() === 'POST') {
+                return Http::response([], 200, [
+                    'Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=thumb-fail',
+                ]);
+            }
+
+            if (str_contains($url, 'upload_id=thumb-fail') && $request->method() === 'PUT') {
+                return Http::response(['id' => 'yt_thumb_fail']);
+            }
+
+            if (str_contains($url, 'thumbnails/set')) {
+                return Http::response([
+                    'error' => [
+                        'code' => 403,
+                        'message' => 'The authenticated user doesn\'t have permissions to upload and set custom video thumbnails.',
+                        'errors' => [
+                            ['reason' => 'forbidden', 'domain' => 'youtube.thumbnail'],
+                        ],
+                    ],
+                ], 403);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected']], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => $videoPath,
+            'youtube_thumbnail_path' => 'posts/thumbnails/thumb.jpg',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $result = app(YouTubePublisher::class)->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertSame('yt_thumb_fail', $result->platformPostId);
+        $this->assertNotNull($result->warningMessage);
+        $this->assertStringContainsString('custom video thumbnails', $result->warningMessage);
+        $this->assertTrue(
+            str_contains(strtolower($result->warningMessage), 'verified')
+            || str_contains(strtolower($result->warningMessage), 'verificad'),
+            'Warning should mention verified channels'
+        );
+
+        $postChannel->markAsPublished($result->platformPostId, $result->permalink, $result->warningMessage);
+        $postChannel->refresh();
+
+        $this->assertTrue($postChannel->isPublished());
+        $this->assertSame($result->warningMessage, $postChannel->warning_message);
+    }
+
+    public function test_api_rejects_invalid_thumbnail_type_and_oversized_file(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $plainToken = PersonalAccessToken::generateToken();
+        $user->apiTokens()->create([
+            'name' => 'Test',
+            'token' => PersonalAccessToken::hashToken($plainToken),
+        ]);
+        $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+
+        $invalidType = $this->withHeaders([
+            'Authorization' => 'Bearer '.$plainToken,
+        ])->post('/api/v1/posts', [
+            'content' => "Title\nBody",
+            'channel_ids' => [$ytAccount->id],
+            'video' => UploadedFile::fake()->create('clip.mp4', 512, 'video/mp4'),
+            'thumbnail' => UploadedFile::fake()->create('thumb.gif', 100, 'image/gif'),
+        ]);
+
+        $invalidType->assertStatus(422);
+        $invalidType->assertJsonValidationErrors(['thumbnail']);
+
+        $oversized = $this->withHeaders([
+            'Authorization' => 'Bearer '.$plainToken,
+        ])->post('/api/v1/posts', [
+            'content' => "Title\nBody",
+            'channel_ids' => [$ytAccount->id],
+            'video' => UploadedFile::fake()->create('clip.mp4', 512, 'video/mp4'),
+            'thumbnail' => UploadedFile::fake()->image('thumb.jpg')->size(2049),
+        ]);
+
+        $oversized->assertStatus(422);
+        $oversized->assertJsonValidationErrors(['thumbnail']);
+    }
+
+    public function test_api_accepts_made_for_kids_and_thumbnail_and_returns_them(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $plainToken = PersonalAccessToken::generateToken();
+        $user->apiTokens()->create([
+            'name' => 'Test',
+            'token' => PersonalAccessToken::hashToken($plainToken),
+        ]);
+        $ytAccount = SocialAccount::factory()->youtube()->create(['user_id' => $user->id]);
+
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer '.$plainToken,
+        ])->post('/api/v1/posts', [
+            'content' => "Kids Title\nBody",
+            'channel_ids' => [$ytAccount->id],
+            'video' => UploadedFile::fake()->create('clip.mp4', 512, 'video/mp4'),
+            'youtube_made_for_kids' => true,
+            'thumbnail' => UploadedFile::fake()->image('thumb.jpg', 100, 100),
+        ]);
+
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.youtube_made_for_kids', true);
+        $this->assertNotNull($response->json('data.thumbnail_url'));
+
+        $post = Post::where('user_id', $user->id)->first();
+        $this->assertTrue($post->resolveYouTubeMadeForKids($ytAccount));
+        $this->assertTrue($post->hasYouTubeThumbnail());
+    }
+
+    public function test_channel_settings_can_update_youtube_made_for_kids_default(): void
+    {
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'youtube_made_for_kids' => false,
+        ]);
+
+        $response = $this->actingAs($user)->put(route('accounts.update', $account), [
+            'youtube_made_for_kids' => '1',
+        ]);
+
+        $response->assertRedirect(route('accounts.index'));
+        $this->assertTrue($account->fresh()->youtube_made_for_kids);
+    }
 }

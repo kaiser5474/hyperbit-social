@@ -38,6 +38,7 @@ class SocialAccount extends Model
         'is_active',
         'last_used_at',
         'last_error',
+        'youtube_made_for_kids',
     ];
 
     protected $hidden = [
@@ -51,6 +52,7 @@ class SocialAccount extends Model
             'token_expires_at' => 'datetime',
             'last_used_at' => 'datetime',
             'is_active' => 'boolean',
+            'youtube_made_for_kids' => 'boolean',
         ];
     }
 

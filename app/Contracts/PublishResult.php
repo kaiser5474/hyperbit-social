@@ -13,14 +13,19 @@ class PublishResult
         public readonly ?string $containerId = null,
         public readonly ?string $containerStatus = null,
         public readonly bool $needsPolling = false,
+        public readonly ?string $warningMessage = null,
     ) {}
 
-    public static function success(string $platformPostId, ?string $permalink = null): self
-    {
+    public static function success(
+        string $platformPostId,
+        ?string $permalink = null,
+        ?string $warningMessage = null
+    ): self {
         return new self(
             success: true,
             platformPostId: $platformPostId,
             permalink: $permalink,
+            warningMessage: $warningMessage,
         );
     }
 

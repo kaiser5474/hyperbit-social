@@ -28,6 +28,27 @@ class AccountController extends Controller
         return view('accounts.index', compact('accounts'));
     }
 
+    public function update(Request $request, SocialAccount $account): RedirectResponse
+    {
+        $this->authorize('update', $account);
+
+        if (! $account->isYouTube()) {
+            return redirect()->route('accounts.index')
+                ->with('error', __('Only YouTube channel settings can be updated here.'));
+        }
+
+        $request->validate([
+            'youtube_made_for_kids' => ['nullable', 'boolean'],
+        ]);
+
+        $account->update([
+            'youtube_made_for_kids' => $request->boolean('youtube_made_for_kids'),
+        ]);
+
+        return redirect()->route('accounts.index')
+            ->with('success', __('Channel settings saved for :name.', ['name' => $account->platform_name]));
+    }
+
     public function connect(): View|RedirectResponse
     {
         $user = auth()->user();

@@ -87,4 +87,78 @@ trait ValidatesYouTubeVideo
             );
         }
     }
+
+    protected function validateYouTubeMadeForKids(Validator $validator, array $channelIds): void
+    {
+        if ($validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        if (! $this->has($this->youtubeMadeForKidsInputKey())) {
+            return;
+        }
+
+        $value = $this->input($this->youtubeMadeForKidsInputKey());
+
+        if ($value === null || $value === '') {
+            return;
+        }
+
+        if (! is_bool($value) && ! in_array($value, [0, 1, '0', '1', true, false, 'true', 'false'], true)) {
+            $validator->errors()->add(
+                $this->youtubeMadeForKidsInputKey(),
+                __('youtube_made_for_kids must be a boolean.')
+            );
+        }
+    }
+
+    protected function validateYouTubeThumbnailExclusive(Validator $validator): void
+    {
+        if ($validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        $fileKey = $this->youtubeThumbnailFileInputKey();
+        $urlKey = $this->youtubeThumbnailUrlInputKey();
+
+        if ($this->hasFile($fileKey) && filled($this->input($urlKey))) {
+            $validator->errors()->add(
+                $fileKey,
+                __('Provide either thumbnail or thumbnail_url, not both.')
+            );
+        }
+    }
+
+    protected function youtubeMadeForKidsInputKey(): string
+    {
+        return 'youtube_made_for_kids';
+    }
+
+    protected function youtubeThumbnailFileInputKey(): string
+    {
+        return 'thumbnail';
+    }
+
+    protected function youtubeThumbnailUrlInputKey(): string
+    {
+        return 'thumbnail_url';
+    }
+
+    /**
+     * Null means inherit the channel default; true/false override it.
+     */
+    public function parsedYouTubeMadeForKids(): ?bool
+    {
+        if (! $this->has($this->youtubeMadeForKidsInputKey())) {
+            return null;
+        }
+
+        $value = $this->input($this->youtubeMadeForKidsInputKey());
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (bool) $value;
+    }
 }
