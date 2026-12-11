@@ -138,6 +138,24 @@
                                class="w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
                                placeholder="{{ __('comma,separated,tags') }}">
                     </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Made for kids') }}</label>
+                        <select name="youtube_made_for_kids" class="rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="" {{ old('youtube_made_for_kids', '') === '' ? 'selected' : '' }}>{{ __('Use channel default') }}</option>
+                            <option value="1" {{ old('youtube_made_for_kids') === '1' ? 'selected' : '' }}>{{ __('Yes') }}</option>
+                            <option value="0" {{ old('youtube_made_for_kids') === '0' ? 'selected' : '' }}>{{ __('No') }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">{{ __('Leave as channel default for children’s channels, or override per post.') }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Custom thumbnail (optional)') }}</label>
+                        <input type="file" name="thumbnail" accept="image/jpeg,image/png"
+                               class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100">
+                        <p class="mt-1 text-xs text-gray-500">{{ __('JPG or PNG, max 2MB. YouTube only allows custom thumbnails on verified channels.') }}</p>
+                        @error('thumbnail')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
             </div>
 

@@ -118,13 +118,22 @@ class PublishDuePosts extends Command
             $result = $this->publisherManager->publish($postChannel);
 
             if ($result->success) {
-                $postChannel->markAsPublished($result->platformPostId, $result->permalink);
+                $postChannel->markAsPublished(
+                    $result->platformPostId,
+                    $result->permalink,
+                    $result->warningMessage
+                );
                 $this->info("    ✓ Published successfully: {$result->platformPostId}");
+
+                if ($result->warningMessage) {
+                    $this->warn("    ⚠ {$result->warningMessage}");
+                }
 
                 Log::info('Channel published successfully', [
                     'post_id' => $postChannel->post_id,
                     'channel_id' => $postChannel->id,
                     'platform_post_id' => $result->platformPostId,
+                    'warning' => $result->warningMessage,
                 ]);
 
                 return true;

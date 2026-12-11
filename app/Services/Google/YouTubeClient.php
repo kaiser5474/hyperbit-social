@@ -42,7 +42,7 @@ class YouTubeClient
     /**
      * Upload a video via the YouTube resumable upload protocol.
      *
-     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>}  $metadata
+     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>, selfDeclaredMadeForKids?: bool}  $metadata
      * @return array{id: string, ...}
      *
      * @throws GoogleApiException
@@ -64,7 +64,41 @@ class YouTubeClient
     }
 
     /**
-     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>}  $metadata
+     * Set a custom thumbnail via thumbnails.set (requires youtube.upload scope).
+     *
+     * @throws GoogleApiException
+     */
+    public function setThumbnail(
+        string $accessToken,
+        string $videoId,
+        string $filePath,
+        string $mimeType = 'image/jpeg'
+    ): array {
+        if (! is_readable($filePath)) {
+            throw new GoogleApiException('Thumbnail file is not readable.', 400);
+        }
+
+        $contents = file_get_contents($filePath);
+        if ($contents === false || $contents === '') {
+            throw new GoogleApiException('Thumbnail file is empty or unreadable.', 400);
+        }
+
+        $response = $this->client()
+            ->withToken($accessToken)
+            ->withHeaders([
+                'Content-Type' => $mimeType,
+                'Content-Length' => (string) strlen($contents),
+            ])
+            ->withBody($contents, $mimeType)
+            ->post(
+                config('google.upload_url_thumbnails').'?videoId='.urlencode($videoId).'&uploadType=media'
+            );
+
+        return $this->handleApiResponse($response, 'setThumbnail');
+    }
+
+    /**
+     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>, selfDeclaredMadeForKids?: bool}  $metadata
      */
     protected function initiateResumableUpload(
         string $accessToken,
@@ -85,7 +119,7 @@ class YouTubeClient
             'snippet' => $snippet,
             'status' => [
                 'privacyStatus' => $metadata['privacyStatus'] ?? 'public',
-                'selfDeclaredMadeForKids' => false,
+                'selfDeclaredMadeForKids' => (bool) ($metadata['selfDeclaredMadeForKids'] ?? false),
             ],
         ];
 

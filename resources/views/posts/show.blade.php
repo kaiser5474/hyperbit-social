@@ -38,13 +38,26 @@
                         controls
                         preload="metadata"
                     ></video>
-                    @if($post->youtube_title)
+                    @if($post->youtube_title || $post->youtube_privacy || $post->getYouTubeMadeForKidsOverride() !== null)
                         <p class="mt-2 text-sm text-gray-600">
-                            <span class="font-medium">{{ __('YouTube title') }}:</span> {{ $post->youtube_title }}
+                            @if($post->youtube_title)
+                                <span class="font-medium">{{ __('YouTube title') }}:</span> {{ $post->youtube_title }}
+                            @endif
                             @if($post->youtube_privacy)
                                 · {{ ucfirst($post->youtube_privacy) }}
                             @endif
+                            @if($post->getYouTubeMadeForKidsOverride() !== null)
+                                · {{ __('Made for kids') }}: {{ $post->getYouTubeMadeForKidsOverride() ? __('Yes') : __('No') }}
+                            @else
+                                · {{ __('Made for kids') }}: {{ __('Use channel default') }}
+                            @endif
                         </p>
+                    @endif
+                    @if($post->hasYouTubeThumbnail())
+                        <div class="mt-3">
+                            <p class="text-sm font-medium text-gray-700 mb-1">{{ __('Custom thumbnail') }}</p>
+                            <img src="{{ $post->getPublicYouTubeThumbnailUrl() }}" alt="{{ __('YouTube thumbnail') }}" class="max-h-40 w-auto rounded-lg border border-gray-200">
+                        </div>
                     @endif
                     <p class="mt-1 text-xs text-amber-700">{{ __('Videos from unverified Google API projects are forced to private until Google completes the API audit.') }}</p>
                 </div>
@@ -89,6 +102,9 @@
                                     <a href="{{ $postChannel->permalink }}" target="_blank" rel="noopener noreferrer" class="block text-sm text-indigo-600 hover:text-indigo-500 mt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded">
                                         {{ __('View post') }} →
                                     </a>
+                                @endif
+                                @if($postChannel->warning_message)
+                                    <p class="text-sm text-amber-700 mt-1 max-w-xs break-words">{{ $postChannel->warning_message }}</p>
                                 @endif
                             @elseif($postChannel->isFailed())
                                 <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800">

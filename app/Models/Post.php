@@ -40,6 +40,9 @@ class Post extends Model
         'youtube_title',
         'youtube_privacy',
         'youtube_tags',
+        'youtube_made_for_kids',
+        'youtube_thumbnail_path',
+        'youtube_thumbnail_url',
         'scheduled_at',
         'timezone',
         'status',
@@ -145,6 +148,11 @@ class Post extends Model
         return ! empty($this->video_path);
     }
 
+    public function hasYouTubeThumbnail(): bool
+    {
+        return ! empty($this->youtube_thumbnail_path);
+    }
+
     public function getPublicMediaUrl(): ?string
     {
         if (! $this->hasMedia()) {
@@ -163,6 +171,15 @@ class Post extends Model
         return $this->video_url ?: url('storage/'.$this->video_path);
     }
 
+    public function getPublicYouTubeThumbnailUrl(): ?string
+    {
+        if (! $this->hasYouTubeThumbnail()) {
+            return null;
+        }
+
+        return $this->youtube_thumbnail_url ?: url('storage/'.$this->youtube_thumbnail_path);
+    }
+
     public function getYouTubeTitle(): string
     {
         if (! empty($this->youtube_title)) {
@@ -172,6 +189,39 @@ class Post extends Model
         $firstLine = strtok($this->content, "\n");
 
         return mb_substr(trim($firstLine), 0, 100);
+    }
+
+    /**
+     * Resolve made-for-kids for YouTube: post override > channel default > false.
+     * Null on the post means "use the channel default".
+     */
+    public function resolveYouTubeMadeForKids(?SocialAccount $account = null): bool
+    {
+        $raw = $this->attributes['youtube_made_for_kids'] ?? null;
+
+        if ($raw !== null && $raw !== '') {
+            return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        if ($account !== null) {
+            return (bool) $account->youtube_made_for_kids;
+        }
+
+        return false;
+    }
+
+    /**
+     * Nullable raw value for forms/API (null = inherit channel default).
+     */
+    public function getYouTubeMadeForKidsOverride(): ?bool
+    {
+        $raw = $this->attributes['youtube_made_for_kids'] ?? null;
+
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
     }
 
     public function markAsPublishing(): void

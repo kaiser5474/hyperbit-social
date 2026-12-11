@@ -110,6 +110,24 @@
                             </div>
                         @endif
 
+                        @if($account->isYouTube())
+                            <form action="{{ route('accounts.update', $account) }}" method="POST" class="relative z-10 mt-4 rounded-lg border border-gray-100 bg-gray-50 p-3">
+                                @csrf
+                                @method('PUT')
+                                <label class="flex items-start gap-3 cursor-pointer">
+                                    <input type="hidden" name="youtube_made_for_kids" value="0">
+                                    <input type="checkbox" name="youtube_made_for_kids" value="1"
+                                           class="mt-1 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                           @checked(old('youtube_made_for_kids', $account->youtube_made_for_kids))
+                                           onchange="this.form.submit()">
+                                    <span>
+                                        <span class="block text-sm font-medium text-gray-900">{{ __('Made for kids (channel default)') }}</span>
+                                        <span class="block text-xs text-gray-500 mt-0.5">{{ __('Used for new YouTube uploads unless a post overrides it. Required for children’s channels such as Amaya Gamer.') }}</span>
+                                    </span>
+                                </label>
+                            </form>
+                        @endif
+
                         <div class="mt-6 flex items-center justify-between">
                             <div class="text-sm text-gray-500">
                                 <span class="font-medium text-gray-700">{{ trans_choice(':count post|:count posts', $account->posts_count, ['count' => $account->posts_count]) }}</span>

@@ -28,6 +28,7 @@ class PostChannel extends Model
         'permalink',
         'error_message',
         'error_code',
+        'warning_message',
         'container_id',
         'container_status',
         'published_at',
@@ -102,8 +103,11 @@ class PostChannel extends Model
         $this->update(['status' => self::STATUS_PUBLISHING]);
     }
 
-    public function markAsPublished(string $platformPostId, ?string $permalink = null): void
-    {
+    public function markAsPublished(
+        string $platformPostId,
+        ?string $permalink = null,
+        ?string $warningMessage = null
+    ): void {
         $this->update([
             'status' => self::STATUS_PUBLISHED,
             'platform_post_id' => $platformPostId,
@@ -111,6 +115,7 @@ class PostChannel extends Model
             'published_at' => now(),
             'error_message' => null,
             'error_code' => null,
+            'warning_message' => $warningMessage,
         ]);
     }
 

@@ -20,5 +20,6 @@ Route::prefix('v1')->middleware([AuthenticateApiToken::class, 'throttle:60,1'])-
 
     Route::post('/posts', [PostController::class, 'store'])->name('api.v1.posts.store');
     Route::get('/posts/{id}', [PostController::class, 'show'])->name('api.v1.posts.show');
+    Route::match(['put', 'patch'], '/posts/{id}', [PostController::class, 'update'])->name('api.v1.posts.update');
     Route::delete('/posts/{id}', [PostController::class, 'destroy'])->name('api.v1.posts.destroy');
 });

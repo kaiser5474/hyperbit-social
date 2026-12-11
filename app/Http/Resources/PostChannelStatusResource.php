@@ -17,6 +17,7 @@ class PostChannelStatusResource extends JsonResource
             'platform_post_id' => $this->platform_post_id,
             'permalink' => $this->permalink,
             'error' => $this->error_message,
+            'warning' => $this->warning_message,
             'published_at' => $this->published_at?->toIso8601String(),
         ];
     }

@@ -137,6 +137,36 @@
                                class="w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
                                placeholder="{{ __('comma,separated,tags') }}">
                     </div>
+                    @php
+                        $madeForKidsOld = old('youtube_made_for_kids', $post->getYouTubeMadeForKidsOverride() === null ? '' : ($post->getYouTubeMadeForKidsOverride() ? '1' : '0'));
+                    @endphp
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Made for kids') }}</label>
+                        <select name="youtube_made_for_kids" class="rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="" {{ $madeForKidsOld === '' ? 'selected' : '' }}>{{ __('Use channel default') }}</option>
+                            <option value="1" {{ $madeForKidsOld === '1' ? 'selected' : '' }}>{{ __('Yes') }}</option>
+                            <option value="0" {{ $madeForKidsOld === '0' ? 'selected' : '' }}>{{ __('No') }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">{{ __('Leave as channel default for children’s channels, or override per post.') }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Custom thumbnail (optional)') }}</label>
+                        @if($post->hasYouTubeThumbnail())
+                            <div class="mb-3 flex items-start gap-3">
+                                <img src="{{ $post->getPublicYouTubeThumbnailUrl() }}" alt="{{ __('Current thumbnail') }}" class="h-20 w-auto rounded border border-gray-200">
+                                <label class="inline-flex items-center gap-2 text-sm text-gray-600">
+                                    <input type="checkbox" name="remove_thumbnail" value="1" class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                                    {{ __('Remove current thumbnail') }}
+                                </label>
+                            </div>
+                        @endif
+                        <input type="file" name="thumbnail" accept="image/jpeg,image/png"
+                               class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100">
+                        <p class="mt-1 text-xs text-gray-500">{{ __('JPG or PNG, max 2MB. YouTube only allows custom thumbnails on verified channels.') }}</p>
+                        @error('thumbnail')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
             </div>
 

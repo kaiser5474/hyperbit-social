@@ -17,6 +17,8 @@ class PostResource extends JsonResource
             'youtube_title' => $this->youtube_title,
             'youtube_privacy' => $this->youtube_privacy,
             'youtube_tags' => $this->youtube_tags,
+            'youtube_made_for_kids' => $this->getYouTubeMadeForKidsOverride(),
+            'thumbnail_url' => $this->getPublicYouTubeThumbnailUrl(),
             'status' => $this->status,
             'scheduled_at' => $this->scheduled_at?->toIso8601String(),
             'published_at' => $this->published_at?->toIso8601String(),
