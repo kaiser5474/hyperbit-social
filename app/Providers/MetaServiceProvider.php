@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Services\Google\GoogleOAuthClient;
 use App\Services\Google\YouTubeClient;
 use App\Services\Insights\InsightsFetcher;
+use App\Services\Meta\CommentService;
 use App\Services\Meta\MetaGraphClient;
 use App\Services\Publishers\FacebookPagePublisher;
 use App\Services\Publishers\InstagramPublisher;
@@ -19,6 +20,10 @@ class MetaServiceProvider extends ServiceProvider
     {
         $this->app->singleton(MetaGraphClient::class, function () {
             return new MetaGraphClient;
+        });
+
+        $this->app->singleton(CommentService::class, function ($app) {
+            return new CommentService($app->make(MetaGraphClient::class));
         });
 
         $this->app->singleton(GoogleOAuthClient::class, function () {

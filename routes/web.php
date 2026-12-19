@@ -8,6 +8,7 @@ use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataDeletionController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\PostCommentController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
@@ -80,6 +81,17 @@ Route::middleware('auth')->group(function () {
         Route::post('/{post}/insights/refresh', [PostController::class, 'refreshInsights'])
             ->middleware('throttle:20,1')
             ->name('insights.refresh');
+
+        Route::get('/{post}/channels/{account}/comments', [PostCommentController::class, 'index'])
+            ->middleware('throttle:30,1')
+            ->name('comments.index');
+        Route::post('/{post}/channels/{account}/comments', [PostCommentController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('comments.store');
+        Route::post('/{post}/channels/{account}/comments/{commentId}/replies', [PostCommentController::class, 'reply'])
+            ->middleware('throttle:30,1')
+            ->where('commentId', '[A-Za-z0-9_.-]+')
+            ->name('comments.reply');
     });
 
     // Calendar view

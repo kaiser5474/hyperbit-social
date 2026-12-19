@@ -235,6 +235,30 @@
             </section>
         @endif
 
+        @php
+            $commentableChannels = $post->postChannels->filter(
+                fn ($channel) => $channel->isPublished()
+                    && filled($channel->platform_post_id)
+                    && $channel->socialAccount
+                    && ($channel->socialAccount->isFacebookPage() || $channel->socialAccount->isInstagram())
+            );
+        @endphp
+
+        @if($commentableChannels->isNotEmpty())
+            <section class="bg-white rounded-xl border border-gray-200 p-6 mb-6" aria-labelledby="comments-heading">
+                <div class="mb-4">
+                    <h2 id="comments-heading" class="text-lg font-semibold text-gray-900 text-pretty">{{ __('Comments') }}</h2>
+                    <p class="text-sm text-gray-500 mt-1">{{ __('View and reply to comments on published Facebook and Instagram posts.') }}</p>
+                </div>
+
+                <div class="space-y-6">
+                    @foreach($commentableChannels as $postChannel)
+                        @include('posts.partials.channel-comments', ['post' => $post, 'postChannel' => $postChannel])
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         <div class="flex items-center justify-between gap-4 flex-wrap">
             <div class="flex items-center flex-wrap gap-3">
                 @if($post->canBeEdited())

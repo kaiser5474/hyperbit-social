@@ -170,4 +170,34 @@ class MetaApiExceptionTest extends TestCase
             str_contains($message, 'Meta') || str_contains($message, 'meta')
         );
     }
+
+    public function test_instagram_manage_comments_permission_error(): void
+    {
+        $exception = new MetaApiException(
+            '(#200) The permission(s) instagram_manage_comments are not available.',
+            200,
+            null,
+            'OAuthException'
+        );
+
+        $this->assertTrue($exception->isCommentPermissionError());
+        $this->assertTrue($exception->isInstagramCommentPermissionError());
+        $this->assertSame(403, $exception->suggestedHttpStatus());
+        $this->assertStringContainsString('instagram_manage_comments', $exception->getUserFriendlyMessage());
+    }
+
+    public function test_pages_read_user_content_permission_error(): void
+    {
+        $exception = new MetaApiException(
+            '(#200) Requires pages_read_user_content permission',
+            200,
+            null,
+            'OAuthException'
+        );
+
+        $this->assertTrue($exception->isPagesReadUserContentPermissionError());
+        $this->assertTrue($exception->isCommentPermissionError());
+        $this->assertSame(403, $exception->suggestedHttpStatus());
+        $this->assertStringContainsString('pages_read_user_content', $exception->getUserFriendlyMessage());
+    }
 }

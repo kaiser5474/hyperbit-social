@@ -218,6 +218,7 @@ class MetaGraphClient
     /**
      * Post a comment on a Facebook Page feed story / video.
      * Requires pages_manage_engagement on the Page access token.
+     * Use the feed story id (post_id), not a photo object id.
      */
     public function commentOnFacebookPost(string $postId, string $accessToken, string $message): array
     {
@@ -227,6 +228,117 @@ class MetaGraphClient
         ]);
 
         return $this->handleResponse($response, 'commentOnFacebookPost');
+    }
+
+    /**
+     * List comments on a Facebook Page feed story / video.
+     * Requires pages_read_user_content (and typically pages_read_engagement).
+     *
+     * @param  array{limit?: int, after?: string, before?: string, include_replies?: bool}  $options
+     */
+    public function getFacebookPostComments(string $postId, string $accessToken, array $options = []): array
+    {
+        $includeReplies = $options['include_replies'] ?? true;
+        $fields = 'id,message,from{id,name},created_time,like_count,comment_count';
+
+        if ($includeReplies) {
+            $fields .= ',comments.summary(true).limit(25){id,message,from{id,name},created_time,like_count}';
+        }
+
+        $params = [
+            'access_token' => $accessToken,
+            'fields' => $fields,
+            'limit' => max(1, min(100, (int) ($options['limit'] ?? 25))),
+            'order' => 'chronological',
+        ];
+
+        if (! empty($options['after'])) {
+            $params['after'] = $options['after'];
+        }
+
+        if (! empty($options['before'])) {
+            $params['before'] = $options['before'];
+        }
+
+        $response = $this->client()->get("/{$this->version}/{$postId}/comments", $params);
+
+        return $this->handleResponse($response, 'getFacebookPostComments');
+    }
+
+    /**
+     * Reply to a Facebook comment (POST /{comment-id}/comments).
+     * Requires pages_manage_engagement.
+     */
+    public function replyToFacebookComment(string $commentId, string $accessToken, string $message): array
+    {
+        $response = $this->client()->post("/{$this->version}/{$commentId}/comments", [
+            'access_token' => $accessToken,
+            'message' => $message,
+        ]);
+
+        return $this->handleResponse($response, 'replyToFacebookComment');
+    }
+
+    /**
+     * List comments on an Instagram Business media object.
+     * Requires instagram_manage_comments (and typically instagram_basic).
+     *
+     * @param  array{limit?: int, after?: string, before?: string, include_replies?: bool}  $options
+     */
+    public function getInstagramMediaComments(string $mediaId, string $accessToken, array $options = []): array
+    {
+        $includeReplies = $options['include_replies'] ?? true;
+        $fields = 'id,text,username,timestamp,like_count';
+
+        if ($includeReplies) {
+            $fields .= ',replies{id,text,username,timestamp,like_count}';
+        }
+
+        $params = [
+            'access_token' => $accessToken,
+            'fields' => $fields,
+            'limit' => max(1, min(100, (int) ($options['limit'] ?? 25))),
+        ];
+
+        if (! empty($options['after'])) {
+            $params['after'] = $options['after'];
+        }
+
+        if (! empty($options['before'])) {
+            $params['before'] = $options['before'];
+        }
+
+        $response = $this->client()->get("/{$this->version}/{$mediaId}/comments", $params);
+
+        return $this->handleResponse($response, 'getInstagramMediaComments');
+    }
+
+    /**
+     * Post a comment on Instagram Business media.
+     * Requires instagram_manage_comments.
+     */
+    public function commentOnInstagramMedia(string $mediaId, string $accessToken, string $message): array
+    {
+        $response = $this->client()->post("/{$this->version}/{$mediaId}/comments", [
+            'access_token' => $accessToken,
+            'message' => $message,
+        ]);
+
+        return $this->handleResponse($response, 'commentOnInstagramMedia');
+    }
+
+    /**
+     * Reply to an Instagram comment (POST /{comment-id}/replies).
+     * Requires instagram_manage_comments.
+     */
+    public function replyToInstagramComment(string $commentId, string $accessToken, string $message): array
+    {
+        $response = $this->client()->post("/{$this->version}/{$commentId}/replies", [
+            'access_token' => $accessToken,
+            'message' => $message,
+        ]);
+
+        return $this->handleResponse($response, 'replyToInstagramComment');
     }
 
     public function createInstagramMediaContainer(
