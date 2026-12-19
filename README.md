@@ -118,11 +118,15 @@ Business-type Meta Apps require a **Login Configuration** instead of passing sco
    - `pages_manage_posts`
    - `pages_read_engagement`
    - `pages_manage_engagement`
+   - `pages_read_user_content`
    - `instagram_basic`
    - `instagram_content_publish`
+   - `instagram_manage_comments`
    - `business_management`
 5. Save and copy the **Configuration ID**
 6. Add to your `.env`: `META_LOGIN_CONFIG_ID=your_config_id`
+
+> **Comments**: `pages_manage_engagement` + `pages_read_user_content` (Facebook) and `instagram_manage_comments` (Instagram) are required to list, post, and reply to comments via the API / UI. Existing connections must reconnect after you add these permissions.
 
 > **Note**: The `email` permission is not used. Users are identified by their Facebook ID.
 

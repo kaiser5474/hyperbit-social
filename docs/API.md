@@ -152,10 +152,10 @@ POST /api/v1/posts
 
 Publishing Reels uses the same Meta permissions this app already requests:
 
-- Facebook Page: `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement` (plus `pages_show_list` to list Pages)
-- Instagram Business: `instagram_content_publish` (with `instagram_basic` / `business_management` for account linking)
+- Facebook Page: `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement`, `pages_read_user_content` (plus `pages_show_list` to list Pages)
+- Instagram Business: `instagram_content_publish`, `instagram_manage_comments` (with `instagram_basic` / `business_management` for account linking)
 
-`pages_manage_engagement` is required for `first_comment`. No other new OAuth scopes are required for Reels. If those permissions were missing from your Meta Login Configuration, add them there and have users reconnect.
+`pages_manage_engagement` is required for `first_comment` and for posting/replying to Facebook comments. `pages_read_user_content` is required to **read** Facebook Page comments. `instagram_manage_comments` is required to list, post, and reply to Instagram comments. If those permissions were missing from your Meta Login Configuration, add them there and have users reconnect.
 
 #### Response
 
@@ -364,6 +364,196 @@ curl -X GET https://your-domain.com/api/v1/posts/123 \
 
 ---
 
+### Comments (Facebook Pages & Instagram Business)
+
+Manage comments on already-published posts. Responses are normalized across platforms (`id`, `message`, `author`, `created_at`, `like_count`, `reply_count`, `platform`, `replies`, plus `raw` metadata).
+
+**Required Meta scopes**
+
+| Platform | Read comments | Post / reply |
+|----------|---------------|--------------|
+| Facebook Page | `pages_read_user_content` (and typically `pages_read_engagement`) | `pages_manage_engagement` |
+| Instagram Business | `instagram_manage_comments` | `instagram_manage_comments` |
+
+> **Facebook photo posts**: HyperBit stores the feed story `post_id` (not the photo object `id`) as `platform_post_id`. Always use that feed id when calling Graph comment endpoints — matching how `first_comment` is published.
+
+---
+
+#### List comments on a HyperBit post channel
+
+Uses the stored `platform_post_id` for a published Facebook/Instagram channel on the post.
+
+```http
+GET /api/v1/posts/{postId}/channels/{channelId}/comments
+```
+
+##### Query parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `limit` | integer | No | 1–100 (default 25) |
+| `after` | string | No | Graph pagination cursor |
+| `before` | string | No | Graph pagination cursor |
+| `include_replies` | boolean | No | Include nested replies when available (default `true`) |
+
+##### Response
+
+```json
+{
+  "data": [
+    {
+      "id": "comment_123",
+      "message": "Great post!",
+      "author": {
+        "id": "user_1",
+        "name": "Jane Doe",
+        "username": null
+      },
+      "created_at": "2026-12-19T12:00:00+0000",
+      "like_count": 2,
+      "reply_count": 1,
+      "platform": "facebook_page",
+      "parent_id": null,
+      "replies": [
+        {
+          "id": "comment_456",
+          "message": "Thanks!",
+          "author": { "id": "page_1", "name": "My Page", "username": null },
+          "created_at": "2026-12-19T12:05:00+0000",
+          "like_count": 0,
+          "reply_count": 0,
+          "platform": "facebook_page",
+          "parent_id": null,
+          "replies": [],
+          "raw": {}
+        }
+      ],
+      "raw": {
+        "from": { "id": "user_1", "name": "Jane Doe" },
+        "username": null,
+        "comment_count": 1
+      }
+    }
+  ],
+  "meta": {
+    "platform": "facebook_page",
+    "platform_post_id": "12345678_87654321",
+    "channel_id": 1,
+    "paging": {
+      "cursors": { "before": "abc", "after": "xyz" },
+      "next": null,
+      "previous": null
+    }
+  }
+}
+```
+
+##### Status codes
+
+- `200 OK`
+- `404` — Post or channel not found / not owned
+- `422` — Channel not published, missing `platform_post_id`, or unsupported platform (e.g. YouTube)
+- `401` / `403` / `429` / `502` — Meta token, permission, rate-limit, or upstream errors (see Error Responses)
+
+---
+
+#### Post a comment on a HyperBit post channel
+
+```http
+POST /api/v1/posts/{postId}/channels/{channelId}/comments
+```
+
+```json
+{ "message": "Thanks for reading — full article: https://example.com/a?utm_source=fb" }
+```
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `message` | string | Yes | Comment body (max 8,000) |
+
+##### Response (`201`)
+
+```json
+{
+  "message": "Comment posted successfully.",
+  "data": {
+    "id": "comment_789",
+    "message": "Thanks for reading — full article: https://example.com/a?utm_source=fb",
+    "author": null,
+    "created_at": null,
+    "like_count": null,
+    "reply_count": 0,
+    "platform": "facebook_page",
+    "parent_id": null,
+    "replies": [],
+    "raw": { "id": "comment_789" }
+  }
+}
+```
+
+---
+
+#### Reply to a comment (HyperBit post channel)
+
+Facebook: Graph `POST /{comment_id}/comments`. Instagram: Graph `POST /{comment_id}/replies`.
+
+```http
+POST /api/v1/posts/{postId}/channels/{channelId}/comments/{commentId}/replies
+```
+
+```json
+{ "message": "Appreciate the feedback!" }
+```
+
+---
+
+#### List / post comments by channel + remote post ID
+
+Same behavior without a HyperBit post record — pass the Facebook feed `post_id` or Instagram `ig_media_id` directly.
+
+```http
+GET  /api/v1/channels/{channelId}/posts/{platformPostId}/comments
+POST /api/v1/channels/{channelId}/posts/{platformPostId}/comments
+```
+
+`platformPostId` may include underscores (Facebook `{pageId}_{postId}`).
+
+Query/body parameters match the post-channel endpoints above.
+
+---
+
+#### Reply by channel + comment ID
+
+```http
+POST /api/v1/channels/{channelId}/comments/{commentId}/replies
+```
+
+```json
+{ "message": "Appreciate the feedback!" }
+```
+
+##### Examples
+
+```bash
+# List comments on a published HyperBit post channel
+curl -X GET "https://your-domain.com/api/v1/posts/123/channels/1/comments?limit=25" \
+  -H "Authorization: Bearer YOUR_API_TOKEN"
+
+# Comment on Instagram media via channel + media ID
+curl -X POST https://your-domain.com/api/v1/channels/2/posts/17841400000000000/comments \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Thanks for watching!"}'
+
+# Reply to a Facebook comment
+curl -X POST https://your-domain.com/api/v1/channels/1/comments/comment_123/replies \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Glad you liked it!"}'
+```
+
+---
+
 ### Cancel Post
 
 Cancel a scheduled post. Only works for posts with `scheduled` status.
@@ -416,9 +606,14 @@ All errors follow a consistent format:
 | 401 | Unauthenticated. | Missing or invalid Authorization header |
 | 401 | Invalid token. | Token not found in database |
 | 401 | Token expired. | Token has passed its expiration date |
+| 401 | (Meta) session expired | Facebook/Instagram access token expired — reconnect the channel |
+| 403 | (Meta) permission denied | Missing scopes such as `pages_manage_engagement`, `pages_read_user_content`, or `instagram_manage_comments` — update Login Configuration and reconnect |
 | 404 | Post not found. | Post doesn't exist or belongs to another user |
 | 422 | Validation failed. | Request parameters are invalid |
-| 429 | Too Many Requests | Rate limit exceeded |
+| 429 | Too Many Requests | Rate limit exceeded (API or Meta) |
+| 502 | Meta upstream error | Unexpected Graph API failure |
+
+Meta comment errors include an `error` object with `code`, `type`, `subcode`, and `detail` (Meta's message).
 
 ---
 
@@ -433,7 +628,8 @@ All errors follow a consistent format:
 - Binary upload is the primary rupload method (raw `application/octet-stream` body, up to 100MB). `file_url` is a fallback for URL-only videos and must send an empty body (not JSON `[]`)
 - Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
 - Optional `first_comment` posts a Page comment immediately after publish (`POST /{post_id}/comments`); comment failures do not fail the main post
-- Permissions: `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement` (for first comments)
+- Comment management: list (`GET /{post_id}/comments`), post, and reply via API v1 / UI
+- Permissions: `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement` (first comments + write), `pages_read_user_content` (read comments)
 
 ### Instagram Business
 
@@ -443,7 +639,8 @@ All errors follow a consistent format:
 - **Video posts are published as Reels** (`media_type=REELS`, public HTTPS `video_url`, `share_to_feed=true`). Meta fetches the file from your server; Hostinger may return HTTP 429 to that fetcher — errors mentioning fetch/429 are surfaced clearly and container creation is retried once
 - Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
 - Media is processed asynchronously; `publishing` status indicates container processing
-- Permission: `instagram_content_publish`
+- Comment management: list (`GET /{ig_media_id}/comments`), post (`POST .../comments`), reply (`POST /{comment_id}/replies`)
+- Permissions: `instagram_content_publish`, `instagram_manage_comments`
 
 ### YouTube
 

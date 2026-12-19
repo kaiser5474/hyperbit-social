@@ -88,8 +88,16 @@ class MetaApiException extends Exception
         }
 
         if ($this->isPermissionError()) {
+            if ($this->isInstagramCommentPermissionError()) {
+                return __('Instagram comment permissions are missing. In Meta for Developers, add instagram_manage_comments to the Facebook Login for Business configuration. Then log out, log in with Facebook again, and reconnect the Instagram account.');
+            }
+
             if ($this->isEngagementPermissionError()) {
                 return __('Facebook Page comment permissions are missing. In Meta for Developers, add pages_manage_engagement to the Facebook Login for Business configuration. Then log out, log in with Facebook again, and reconnect the Page.');
+            }
+
+            if ($this->isPagesReadUserContentPermissionError()) {
+                return __('Facebook Page comment read permissions are missing. In Meta for Developers, add pages_read_user_content to the Facebook Login for Business configuration. Then log out, log in with Facebook again, and reconnect the Page.');
             }
 
             if ($this->permissionsAreUnavailable()) {
@@ -161,5 +169,49 @@ class MetaApiException extends Exception
     public function isEngagementPermissionError(): bool
     {
         return str_contains(strtolower($this->getMessage()), 'pages_manage_engagement');
+    }
+
+    public function isPagesReadUserContentPermissionError(): bool
+    {
+        return str_contains(strtolower($this->getMessage()), 'pages_read_user_content');
+    }
+
+    public function isInstagramCommentPermissionError(): bool
+    {
+        return str_contains(strtolower($this->getMessage()), 'instagram_manage_comments');
+    }
+
+    /**
+     * True when Meta rejected a comment list/create/reply for missing engagement scopes.
+     */
+    public function isCommentPermissionError(): bool
+    {
+        return $this->isEngagementPermissionError()
+            || $this->isPagesReadUserContentPermissionError()
+            || $this->isInstagramCommentPermissionError();
+    }
+
+    /**
+     * Suggested HTTP status for API responses that surface this Meta error.
+     */
+    public function suggestedHttpStatus(): int
+    {
+        if ($this->isTokenExpired()) {
+            return 401;
+        }
+
+        if ($this->isPermissionError() || $this->isCommentPermissionError()) {
+            return 403;
+        }
+
+        if ($this->isRateLimited()) {
+            return 429;
+        }
+
+        if ($this->code === 100) {
+            return 422;
+        }
+
+        return 502;
     }
 }
