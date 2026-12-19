@@ -170,6 +170,21 @@
                 </div>
             </div>
 
+            <div x-show="hasFacebookSelected" x-cloak class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">{{ __('First comment (Facebook)') }}</label>
+                <textarea
+                    name="first_comment"
+                    rows="3"
+                    maxlength="8000"
+                    class="w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 px-3 py-2"
+                    placeholder="{{ __('Optional: post a comment right after publishing (e.g. article link with UTM)') }}"
+                >{{ old('first_comment', $post->first_comment) }}</textarea>
+                <p class="mt-1 text-xs text-gray-500">{{ __('Only used for Facebook Pages. Max 8,000 characters. Requires pages_manage_engagement.') }}</p>
+                @error('first_comment')
+                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
             <div class="bg-white rounded-xl border p-6 mb-6" :class="channelError ? 'border-red-400' : 'border-gray-200'" x-ref="channelsSection">
                 <label class="block text-sm font-medium text-gray-700 mb-4">
                     {{ __('Select Channels') }}
@@ -245,6 +260,7 @@
         function postComposer() {
             const instagramChannelIds = @json($accounts->filter(fn($a) => $a->isInstagram())->pluck('id')->values()->all());
             const youtubeChannelIds = @json($accounts->filter(fn($a) => $a->isYouTube())->pluck('id')->values()->all());
+            const facebookChannelIds = @json($accounts->filter(fn($a) => $a->isFacebookPage())->pluck('id')->values()->all());
             const hasExistingMediaInitial = @json($post->hasMedia());
             const hasExistingVideoInitial = @json($post->hasVideo());
 
@@ -260,6 +276,10 @@
                 youtubeVideoError: @json($errors->has('video') && str_contains($errors->first('video') ?? '', 'YouTube')),
                 hasExistingImage: hasExistingMediaInitial,
                 hasExistingVideo: hasExistingVideoInitial,
+
+                get hasFacebookSelected() {
+                    return this.selectedChannels.some(id => facebookChannelIds.includes(id));
+                },
 
                 get hasInstagramSelected() {
                     return this.selectedChannels.some(id => instagramChannelIds.includes(id));

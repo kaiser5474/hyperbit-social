@@ -31,6 +31,7 @@ class Post extends Model
     protected $fillable = [
         'user_id',
         'content',
+        'first_comment',
         'media_path',
         'media_type',
         'media_url',

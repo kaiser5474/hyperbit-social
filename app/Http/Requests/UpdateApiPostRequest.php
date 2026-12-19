@@ -21,6 +21,7 @@ class UpdateApiPostRequest extends FormRequest
     {
         return [
             'content' => ['sometimes', 'required', 'string', 'max:63206'],
+            'first_comment' => ['nullable', 'string', 'max:8000'],
             'channel_ids' => ['sometimes', 'required', 'array', 'min:1'],
             'channel_ids.*' => ['required', 'integer'],
             'video' => ['nullable', 'file', 'mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm,video/x-matroska', 'max:102400'],
@@ -63,6 +64,13 @@ class UpdateApiPostRequest extends FormRequest
 
         if ($this->has('youtube_privacy') && ! $this->filled('youtube_privacy')) {
             $this->merge(['youtube_privacy' => 'public']);
+        }
+
+        if ($this->has('first_comment') && ! is_string($this->input('first_comment'))) {
+            $this->merge(['first_comment' => null]);
+        } elseif ($this->has('first_comment')) {
+            $trimmed = trim((string) $this->input('first_comment'));
+            $this->merge(['first_comment' => $trimmed === '' ? null : $trimmed]);
         }
 
         $tags = $this->input('youtube_tags');

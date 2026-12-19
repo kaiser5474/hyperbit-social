@@ -184,11 +184,12 @@ Business-type Meta Apps require a **Login Configuration** instead of passing sco
    - `pages_show_list`
    - `pages_manage_posts`
    - `pages_read_engagement`
+   - `pages_manage_engagement`
    - `instagram_basic`
    - `instagram_content_publish`
    - `business_management`
    
-   These same permissions cover **Facebook Page Reels** and **Instagram Reels** (no extra `publish_video` scope is required for the `video_reels` / IG Reels flow).
+   These same permissions cover **Facebook Page Reels** and **Instagram Reels** (no extra `publish_video` scope is required for the `video_reels` / IG Reels flow). `pages_manage_engagement` is required for optional first comments on Facebook Page posts.
 5. Save and copy the **Configuration ID**
 6. Add to your `.env`:
    ```env

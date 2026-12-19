@@ -88,6 +88,10 @@ class MetaApiException extends Exception
         }
 
         if ($this->isPermissionError()) {
+            if ($this->isEngagementPermissionError()) {
+                return __('Facebook Page comment permissions are missing. In Meta for Developers, add pages_manage_engagement to the Facebook Login for Business configuration. Then log out, log in with Facebook again, and reconnect the Page.');
+            }
+
             if ($this->permissionsAreUnavailable()) {
                 return __('Facebook Page posting permissions are not available on this Meta app. In Meta for Developers, add pages_manage_posts and pages_read_engagement to the Facebook Login for Business configuration. If the app is Live, those permissions also need App Review. Then log out, log in with Facebook again, and reconnect the Page.');
             }
@@ -152,5 +156,10 @@ class MetaApiException extends Exception
         return str_contains($message, 'are not available')
             || str_contains($message, 'pages_manage_posts')
             || str_contains($message, 'pages_read_engagement');
+    }
+
+    public function isEngagementPermissionError(): bool
+    {
+        return str_contains(strtolower($this->getMessage()), 'pages_manage_engagement');
     }
 }

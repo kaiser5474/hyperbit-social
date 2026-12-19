@@ -174,6 +174,7 @@ class PostController extends Controller
 
         $post = $user->posts()->create([
             'content' => $data['content'],
+            'first_comment' => $data['first_comment'] ?? null,
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,
@@ -362,6 +363,9 @@ class PostController extends Controller
 
         $post->update([
             'content' => $data['content'],
+            'first_comment' => array_key_exists('first_comment', $data)
+                ? $data['first_comment']
+                : $post->first_comment,
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,
@@ -547,7 +551,9 @@ class PostController extends Controller
                 $postChannel->markAsPublished(
                     $result->platformPostId,
                     $result->permalink,
-                    $result->warningMessage
+                    $result->warningMessage,
+                    $result->firstCommentId,
+                    $result->firstCommentError
                 );
             } elseif ($result->needsPolling) {
                 $postChannel->setContainer($result->containerId, $result->containerStatus);

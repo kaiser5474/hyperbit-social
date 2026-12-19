@@ -18,6 +18,8 @@ class PostChannelStatusResource extends JsonResource
             'permalink' => $this->permalink,
             'error' => $this->error_message,
             'warning' => $this->warning_message,
+            'first_comment_id' => $this->first_comment_id,
+            'first_comment_error' => $this->first_comment_error,
             'published_at' => $this->published_at?->toIso8601String(),
         ];
     }

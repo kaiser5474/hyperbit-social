@@ -29,6 +29,8 @@ class PostChannel extends Model
         'error_message',
         'error_code',
         'warning_message',
+        'first_comment_id',
+        'first_comment_error',
         'container_id',
         'container_status',
         'published_at',
@@ -106,7 +108,9 @@ class PostChannel extends Model
     public function markAsPublished(
         string $platformPostId,
         ?string $permalink = null,
-        ?string $warningMessage = null
+        ?string $warningMessage = null,
+        ?string $firstCommentId = null,
+        ?string $firstCommentError = null
     ): void {
         $this->update([
             'status' => self::STATUS_PUBLISHED,
@@ -116,6 +120,8 @@ class PostChannel extends Model
             'error_message' => null,
             'error_code' => null,
             'warning_message' => $warningMessage,
+            'first_comment_id' => $firstCommentId,
+            'first_comment_error' => $firstCommentError,
         ]);
     }
 

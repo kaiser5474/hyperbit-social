@@ -47,6 +47,168 @@ class FacebookPublisherTest extends TestCase
 
         $this->assertTrue($result->success);
         $this->assertEquals('12345_67890', $result->platformPostId);
+        $this->assertNull($result->firstCommentId);
+        $this->assertNull($result->firstCommentError);
+    }
+
+    public function test_publishes_first_comment_on_text_post(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/feed')) {
+                return Http::response(['id' => '12345_67890']);
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, '/12345_67890/comments')) {
+                return Http::response(['id' => 'comment_abc']);
+            }
+
+            if ($request->method() === 'GET') {
+                return Http::response(['permalink_url' => 'https://www.facebook.com/12345_67890']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected: '.$url, 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->create([
+            'user_id' => $user->id,
+            'content' => 'Test post content',
+            'first_comment' => 'https://example.com/article?utm_source=fb',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(FacebookPagePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertEquals('12345_67890', $result->platformPostId);
+        $this->assertSame('comment_abc', $result->firstCommentId);
+        $this->assertNull($result->firstCommentError);
+        $this->assertNull($result->warningMessage);
+
+        Http::assertSent(function (Request $request) {
+            return $request->method() === 'POST'
+                && str_contains($request->url(), '/12345_67890/comments')
+                && ($request->data()['message'] ?? null) === 'https://example.com/article?utm_source=fb';
+        });
+    }
+
+    public function test_publishes_first_comment_on_photo_using_feed_post_id(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/photos')) {
+                return Http::response([
+                    'id' => 'photo_123',
+                    'post_id' => 'page_111_feed_222',
+                ]);
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, '/page_111_feed_222/comments')) {
+                return Http::response(['id' => 'comment_photo_1']);
+            }
+
+            if ($request->method() === 'GET') {
+                return Http::response(['permalink_url' => 'https://www.facebook.com/page_111_feed_222']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected: '.$url, 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->withMedia()->create([
+            'user_id' => $user->id,
+            'content' => 'Photo caption without link',
+            'first_comment' => 'Read more: https://example.com/story?utm_medium=first_comment',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(FacebookPagePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertEquals('page_111_feed_222', $result->platformPostId);
+        $this->assertSame('comment_photo_1', $result->firstCommentId);
+        $this->assertNull($result->firstCommentError);
+
+        Http::assertSent(function (Request $request) {
+            return str_contains($request->url(), '/page_111_feed_222/comments');
+        });
+
+        Http::assertNotSent(function (Request $request) {
+            return str_contains($request->url(), '/photo_123/comments');
+        });
+    }
+
+    public function test_first_comment_failure_keeps_post_published(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/feed')) {
+                return Http::response(['id' => '12345_67890']);
+            }
+
+            if ($request->method() === 'POST' && str_contains($url, '/comments')) {
+                return Http::response([
+                    'error' => [
+                        'message' => '(#200) Requires pages_manage_engagement permission to manage the object',
+                        'type' => 'OAuthException',
+                        'code' => 200,
+                    ],
+                ], 403);
+            }
+
+            if ($request->method() === 'GET') {
+                return Http::response(['permalink_url' => 'https://www.facebook.com/12345_67890']);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected: '.$url, 'code' => 1]], 500);
+        });
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $user->id]);
+        $post = Post::factory()->create([
+            'user_id' => $user->id,
+            'content' => 'Main post body',
+            'first_comment' => 'https://example.com/link',
+        ]);
+        $postChannel = PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+        ]);
+
+        $publisher = app(FacebookPagePublisher::class);
+        $result = $publisher->publish($postChannel);
+
+        $this->assertTrue($result->success);
+        $this->assertEquals('12345_67890', $result->platformPostId);
+        $this->assertNull($result->firstCommentId);
+        $this->assertNotNull($result->firstCommentError);
+        $this->assertNotNull($result->warningMessage);
+        $this->assertStringContainsString('pages_manage_engagement', $result->firstCommentError);
+
+        $postChannel->markAsPublished(
+            $result->platformPostId,
+            $result->permalink,
+            $result->warningMessage,
+            $result->firstCommentId,
+            $result->firstCommentError
+        );
+
+        $this->assertTrue($postChannel->fresh()->isPublished());
+        $this->assertSame($result->firstCommentError, $postChannel->fresh()->first_comment_error);
     }
 
     public function test_publishes_photo_post_to_facebook(): void

@@ -215,6 +215,20 @@ class MetaGraphClient
         return $this->handleResponse($response, 'publishPhotoStoryToFacebookFeed');
     }
 
+    /**
+     * Post a comment on a Facebook Page feed story / video.
+     * Requires pages_manage_engagement on the Page access token.
+     */
+    public function commentOnFacebookPost(string $postId, string $accessToken, string $message): array
+    {
+        $response = $this->client()->post("/{$this->version}/{$postId}/comments", [
+            'access_token' => $accessToken,
+            'message' => $message,
+        ]);
+
+        return $this->handleResponse($response, 'commentOnFacebookPost');
+    }
+
     public function createInstagramMediaContainer(
         string $instagramAccountId,
         string $accessToken,
