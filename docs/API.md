@@ -128,11 +128,13 @@ POST /api/v1/posts
 | `youtube_made_for_kids` | boolean | No | YouTube “made for kids” flag. When omitted/`null`, uses the channel default (Accounts → YouTube settings), otherwise `false`. |
 | `thumbnail` | file | No | Custom YouTube thumbnail upload (multipart). JPG or PNG, max 2MB. Applied via `thumbnails.set` after a successful video upload. |
 | `thumbnail_url` | string | No | URL of a JPG/PNG thumbnail to download (max 2MB). Cannot be combined with `thumbnail`. |
+| `first_comment` | string | No | Optional first comment posted on Facebook Page posts immediately after publish (max 8,000). Ignored for Instagram/YouTube. Useful for article links with UTM when the caption has no link. |
 | `scheduled_at` | string | No | ISO 8601 datetime with timezone. If omitted, publishes immediately (YouTube is queued via scheduler). |
 
 #### Notes
 
 - **Instagram requires an image or video** — posts without `image`/`image_url` and without `video`/`video_url` will fail validation (`422`)
+- **Facebook first comment** — when `first_comment` is set and a Facebook Page channel publishes successfully, the app calls Graph `POST /{post_id}/comments`. Photo posts use the feed `post_id` (not the photo object `id`). If the comment fails (e.g. missing `pages_manage_engagement`), the main post stays **published** and the channel includes `first_comment_error` / `warning`
 - **Facebook/Instagram video = Reel** — when a video is attached, Facebook Pages use the Graph `video_reels` flow and Instagram uses `media_type=REELS` (with `share_to_feed=true`)
 - **Facebook Reel upload** — prefers a **binary** upload of the local file to `rupload.facebook.com` (avoids Hostinger rate-limiting Meta’s `file_url` fetcher). `file_url` is only used for video-URL-only posts or as a single fallback, and always with an empty request body
 - **Reel recommendations** — vertical **9:16**, about **3–90 seconds**, **MP4 H.264/AAC**. Instagram still requires a publicly reachable HTTPS `video_url` (e.g. `https://your-domain.com/storage/posts/videos/...`); ensure `php artisan storage:link` is in place
@@ -150,10 +152,10 @@ POST /api/v1/posts
 
 Publishing Reels uses the same Meta permissions this app already requests:
 
-- Facebook Page: `pages_manage_posts`, `pages_read_engagement` (plus `pages_show_list` to list Pages)
+- Facebook Page: `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement` (plus `pages_show_list` to list Pages)
 - Instagram Business: `instagram_content_publish` (with `instagram_basic` / `business_management` for account linking)
 
-No new OAuth scopes are required for Reels. If those permissions were missing from your Meta Login Configuration, add them there and have users reconnect.
+`pages_manage_engagement` is required for `first_comment`. No other new OAuth scopes are required for Reels. If those permissions were missing from your Meta Login Configuration, add them there and have users reconnect.
 
 #### Response
 
@@ -163,6 +165,7 @@ No new OAuth scopes are required for Reels. If those permissions were missing fr
   "data": {
     "id": 123,
     "content": "Hello, world!",
+    "first_comment": "Read more: https://example.com/article?utm_source=facebook",
     "media_url": "https://your-domain.com/storage/posts/abc123.jpg",
     "status": "scheduled",
     "scheduled_at": "2026-12-15T10:00:00+00:00",
@@ -177,6 +180,9 @@ No new OAuth scopes are required for Reels. If those permissions were missing fr
         "platform_post_id": null,
         "permalink": null,
         "error": null,
+        "warning": null,
+        "first_comment_id": null,
+        "first_comment_error": null,
         "published_at": null
       }
     ]
@@ -202,6 +208,17 @@ curl -X POST https://your-domain.com/api/v1/posts \
     "channel_ids": [1],
     "scheduled_at": "2026-12-15T10:00:00-05:00"
   }'
+```
+
+**Publish a Facebook image with a first comment (link + UTM):**
+
+```bash
+curl -X POST https://your-domain.com/api/v1/posts \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -F "content=New photo from the event!" \
+  -F "channel_ids[]=1" \
+  -F "image=@/path/to/photo.jpg" \
+  -F "first_comment=Full story: https://example.com/event?utm_source=facebook&utm_medium=first_comment"
 ```
 
 **Publish immediately with uploaded image:**
@@ -415,7 +432,8 @@ All errors follow a consistent format:
 - **Video posts are published as Reels** via Graph `/{page-id}/video_reels` (`upload_phase=start` → rupload binary bytes → `finish` with `video_state=PUBLISHED`)
 - Binary upload is the primary rupload method (raw `application/octet-stream` body, up to 100MB). `file_url` is a fallback for URL-only videos and must send an empty body (not JSON `[]`)
 - Recommended Reel format: vertical 9:16, ~3–90 seconds, MP4 H.264/AAC
-- Permissions: `pages_manage_posts`, `pages_read_engagement`
+- Optional `first_comment` posts a Page comment immediately after publish (`POST /{post_id}/comments`); comment failures do not fail the main post
+- Permissions: `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement` (for first comments)
 
 ### Instagram Business
 

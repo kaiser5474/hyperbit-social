@@ -65,14 +65,28 @@ class FacebookPagePublisher implements PublisherInterface
 
             $account->markAsUsed();
 
+            [$firstCommentId, $firstCommentError, $warningMessage] = $this->publishFirstCommentIfNeeded(
+                $post,
+                $account,
+                $platformPostId
+            );
+
             Log::info('Published to Facebook Page', [
                 'post_id' => $post->id,
                 'page_id' => $account->platform_id,
                 'platform_post_id' => $platformPostId,
                 'as_reel' => $post->hasVideo(),
+                'first_comment_id' => $firstCommentId,
+                'first_comment_error' => $firstCommentError,
             ]);
 
-            return PublishResult::success($platformPostId, $permalink);
+            return PublishResult::success(
+                $platformPostId,
+                $permalink,
+                $warningMessage,
+                $firstCommentId,
+                $firstCommentError
+            );
 
         } catch (MetaApiException $e) {
             Log::error('Facebook publish failed', [
@@ -190,6 +204,7 @@ class FacebookPagePublisher implements PublisherInterface
     /**
      * Graph /photos returns `id` (photo object) and `post_id` (Page feed story).
      * The photo id is not a public feed URL and can be unpublished/unavailable.
+     * Comments must target the feed story id (`post_id`), not the photo object id.
      */
     protected function facebookFeedPostId(array $result, bool $requireFeedStory): ?string
     {
@@ -206,5 +221,72 @@ class FacebookPagePublisher implements PublisherInterface
         $id = $result['id'] ?? null;
 
         return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string, 2: ?string} [commentId, commentError, warningMessage]
+     */
+    protected function publishFirstCommentIfNeeded(
+        Post $post,
+        SocialAccount $account,
+        string $platformPostId
+    ): array {
+        $message = is_string($post->first_comment) ? trim($post->first_comment) : '';
+
+        if ($message === '') {
+            return [null, null, null];
+        }
+
+        try {
+            $result = $this->client->commentOnFacebookPost(
+                $platformPostId,
+                $account->access_token,
+                $message
+            );
+
+            $commentId = $result['id'] ?? null;
+
+            if (! is_string($commentId) || $commentId === '') {
+                $error = __('Facebook accepted the post but did not return a first comment ID.');
+
+                Log::warning('Facebook first comment missing id', [
+                    'post_id' => $post->id,
+                    'page_id' => $account->platform_id,
+                    'platform_post_id' => $platformPostId,
+                    'response' => $result,
+                ]);
+
+                return [null, $error, $error];
+            }
+
+            return [$commentId, null, null];
+        } catch (MetaApiException $e) {
+            $error = __('First comment could not be published: :detail', [
+                'detail' => $e->getUserFriendlyMessage(),
+            ]);
+
+            Log::warning('Facebook first comment failed after successful publish', [
+                'post_id' => $post->id,
+                'page_id' => $account->platform_id,
+                'platform_post_id' => $platformPostId,
+                'error' => $e->getMessage(),
+                'code' => $e->getCode(),
+            ]);
+
+            return [null, $error, $error];
+        } catch (\Exception $e) {
+            $error = __('First comment could not be published: :detail', [
+                'detail' => $e->getMessage(),
+            ]);
+
+            Log::warning('Facebook first comment unexpected error', [
+                'post_id' => $post->id,
+                'page_id' => $account->platform_id,
+                'platform_post_id' => $platformPostId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [null, $error, $error];
+        }
     }
 }

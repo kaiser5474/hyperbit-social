@@ -21,6 +21,7 @@ class StoreApiPostRequest extends FormRequest
     {
         return [
             'content' => ['required', 'string', 'max:63206'],
+            'first_comment' => ['nullable', 'string', 'max:8000'],
             'channel_ids' => ['required', 'array', 'min:1'],
             'channel_ids.*' => ['required', 'integer'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
@@ -62,6 +63,13 @@ class StoreApiPostRequest extends FormRequest
 
         if (! $this->filled('youtube_privacy')) {
             $this->merge(['youtube_privacy' => 'public']);
+        }
+
+        if ($this->has('first_comment') && ! is_string($this->input('first_comment'))) {
+            $this->merge(['first_comment' => null]);
+        } elseif ($this->filled('first_comment')) {
+            $trimmed = trim((string) $this->input('first_comment'));
+            $this->merge(['first_comment' => $trimmed === '' ? null : $trimmed]);
         }
 
         // Normalize tags from comma-separated string or array

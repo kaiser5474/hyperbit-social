@@ -346,5 +346,12 @@
     "Thumbnail exceeds 2MB limit.": "La miniatura supera el límite de 2MB.",
     "Could not download thumbnail.": "No se pudo descargar la miniatura.",
     "Could not download thumbnail: HTTP :status": "No se pudo descargar la miniatura: HTTP :status",
-    "Post updated successfully.": "Post actualizado correctamente."
+    "Post updated successfully.": "Post actualizado correctamente.",
+    "First comment (Facebook)": "Primer comentario (Facebook)",
+    "Optional: post a comment right after publishing (e.g. article link with UTM)": "Opcional: publica un comentario justo después de publicar (p. ej. enlace del artículo con UTM)",
+    "Only used for Facebook Pages. Max 8,000 characters. Requires pages_manage_engagement.": "Solo se usa en Páginas de Facebook. Máx. 8.000 caracteres. Requiere pages_manage_engagement.",
+    "First comment posted": "Primer comentario publicado",
+    "First comment could not be published: :detail": "No se pudo publicar el primer comentario: :detail",
+    "Facebook accepted the post but did not return a first comment ID.": "Facebook aceptó el post pero no devolvió un ID del primer comentario.",
+    "Facebook Page comment permissions are missing. In Meta for Developers, add pages_manage_engagement to the Facebook Login for Business configuration. Then log out, log in with Facebook again, and reconnect the Page.": "Faltan permisos para comentar en la Página de Facebook. En Meta for Developers, añade pages_manage_engagement a la configuración de Facebook Login for Business. Luego cierra sesión, inicia sesión con Facebook de nuevo y reconecta la Página."
 }

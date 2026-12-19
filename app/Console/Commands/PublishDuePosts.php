@@ -121,7 +121,9 @@ class PublishDuePosts extends Command
                 $postChannel->markAsPublished(
                     $result->platformPostId,
                     $result->permalink,
-                    $result->warningMessage
+                    $result->warningMessage,
+                    $result->firstCommentId,
+                    $result->firstCommentError
                 );
                 $this->info("    ✓ Published successfully: {$result->platformPostId}");
 

@@ -117,6 +117,7 @@ Business-type Meta Apps require a **Login Configuration** instead of passing sco
    - `pages_show_list`
    - `pages_manage_posts`
    - `pages_read_engagement`
+   - `pages_manage_engagement`
    - `instagram_basic`
    - `instagram_content_publish`
    - `business_management`

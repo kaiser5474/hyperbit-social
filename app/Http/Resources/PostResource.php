@@ -12,6 +12,7 @@ class PostResource extends JsonResource
         return [
             'id' => $this->id,
             'content' => $this->content,
+            'first_comment' => $this->first_comment,
             'media_url' => $this->getPublicMediaUrl(),
             'video_url' => $this->getPublicVideoUrl(),
             'youtube_title' => $this->youtube_title,

@@ -364,4 +364,79 @@ class ApiPostsTest extends TestCase
             ],
         ]);
     }
+
+    public function test_can_create_post_with_first_comment(): void
+    {
+        Http::fake(function ($request) {
+            $url = $request->url();
+
+            if ($request->method() === 'POST' && str_contains($url, '/comments')) {
+                return Http::response(['id' => 'comment_api_1']);
+            }
+
+            if ($request->method() === 'POST') {
+                return Http::response(['id' => '12345_67890']);
+            }
+
+            return Http::response(['permalink_url' => 'https://facebook.com/post/123']);
+        });
+
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $this->user->id]);
+
+        $response = $this->withHeaders($this->apiHeaders())->postJson('/api/v1/posts', [
+            'content' => 'Image post without link in caption',
+            'channel_ids' => [$account->id],
+            'first_comment' => 'https://example.com/article?utm_source=facebook',
+        ]);
+
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.first_comment', 'https://example.com/article?utm_source=facebook');
+        $response->assertJsonPath('data.channels.0.first_comment_id', 'comment_api_1');
+        $response->assertJsonPath('data.channels.0.first_comment_error', null);
+        $response->assertJsonPath('data.channels.0.status', 'published');
+
+        $this->assertDatabaseHas('posts', [
+            'user_id' => $this->user->id,
+            'content' => 'Image post without link in caption',
+            'first_comment' => 'https://example.com/article?utm_source=facebook',
+        ]);
+    }
+
+    public function test_first_comment_is_optional_and_nullable(): void
+    {
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['id' => '12345_67890', 'permalink_url' => 'https://facebook.com/post/123']),
+        ]);
+
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $this->user->id]);
+
+        $response = $this->withHeaders($this->apiHeaders())->postJson('/api/v1/posts', [
+            'content' => 'Post without first comment',
+            'channel_ids' => [$account->id],
+            'first_comment' => null,
+        ]);
+
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.first_comment', null);
+
+        $this->assertDatabaseHas('posts', [
+            'user_id' => $this->user->id,
+            'content' => 'Post without first comment',
+            'first_comment' => null,
+        ]);
+    }
+
+    public function test_first_comment_rejects_too_long_value(): void
+    {
+        $account = SocialAccount::factory()->facebookPage()->create(['user_id' => $this->user->id]);
+
+        $response = $this->withHeaders($this->apiHeaders())->postJson('/api/v1/posts', [
+            'content' => 'Too long first comment',
+            'channel_ids' => [$account->id],
+            'first_comment' => str_repeat('a', 8001),
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['first_comment']);
+    }
 }

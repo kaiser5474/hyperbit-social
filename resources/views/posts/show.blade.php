@@ -17,6 +17,13 @@
                 <p class="whitespace-pre-wrap break-words">{{ $post->content }}</p>
             </div>
 
+            @if(filled($post->first_comment))
+                <div class="mt-4 rounded-lg border border-blue-100 bg-blue-50/60 p-4">
+                    <p class="text-sm font-medium text-gray-700">{{ __('First comment (Facebook)') }}</p>
+                    <p class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-800">{{ $post->first_comment }}</p>
+                </div>
+            @endif
+
             @if($post->hasMedia())
                 <div class="mt-4">
                     <img
@@ -103,8 +110,13 @@
                                         {{ __('View post') }} →
                                     </a>
                                 @endif
+                                @if($postChannel->first_comment_id)
+                                    <p class="text-xs text-gray-500 mt-1">{{ __('First comment posted') }}</p>
+                                @endif
                                 @if($postChannel->warning_message)
                                     <p class="text-sm text-amber-700 mt-1 max-w-xs break-words">{{ $postChannel->warning_message }}</p>
+                                @elseif($postChannel->first_comment_error)
+                                    <p class="text-sm text-amber-700 mt-1 max-w-xs break-words">{{ $postChannel->first_comment_error }}</p>
                                 @endif
                             @elseif($postChannel->isFailed())
                                 <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800">

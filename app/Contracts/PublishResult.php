@@ -14,18 +14,24 @@ class PublishResult
         public readonly ?string $containerStatus = null,
         public readonly bool $needsPolling = false,
         public readonly ?string $warningMessage = null,
+        public readonly ?string $firstCommentId = null,
+        public readonly ?string $firstCommentError = null,
     ) {}
 
     public static function success(
         string $platformPostId,
         ?string $permalink = null,
-        ?string $warningMessage = null
+        ?string $warningMessage = null,
+        ?string $firstCommentId = null,
+        ?string $firstCommentError = null
     ): self {
         return new self(
             success: true,
             platformPostId: $platformPostId,
             permalink: $permalink,
             warningMessage: $warningMessage,
+            firstCommentId: $firstCommentId,
+            firstCommentError: $firstCommentError,
         );
     }
 

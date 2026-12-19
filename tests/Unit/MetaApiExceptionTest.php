@@ -32,7 +32,9 @@ class MetaApiExceptionTest extends TestCase
         );
 
         $this->assertTrue($exception->isPermissionError());
+        $this->assertTrue($exception->isEngagementPermissionError());
         $message = strtolower($exception->getUserFriendlyMessage());
+        $this->assertStringContainsString('pages_manage_engagement', $exception->getUserFriendlyMessage());
         $this->assertTrue(
             str_contains($message, 'reconnect') || str_contains($message, 'reconecta')
         );

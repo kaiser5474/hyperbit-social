@@ -22,6 +22,7 @@ class UpdatePostRequest extends FormRequest
     {
         return [
             'content' => ['required', 'string', 'max:63206'],
+            'first_comment' => ['nullable', 'string', 'max:8000'],
             'media' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
             'remove_media' => ['nullable', 'boolean'],
             'video' => ['nullable', 'file', 'mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm,video/x-matroska', 'max:102400'],
@@ -62,6 +63,11 @@ class UpdatePostRequest extends FormRequest
 
         if (! $this->filled('youtube_privacy')) {
             $this->merge(['youtube_privacy' => 'public']);
+        }
+
+        if ($this->has('first_comment')) {
+            $trimmed = trim((string) $this->input('first_comment'));
+            $this->merge(['first_comment' => $trimmed === '' ? null : $trimmed]);
         }
     }
 
