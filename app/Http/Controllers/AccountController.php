@@ -408,6 +408,13 @@ class AccountController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
+            // Expired/revoked refresh tokens need a fresh Google consent flow.
+            // Reconnecting updates the existing SocialAccount in place (see GoogleController).
+            if ($e->isAuthError()) {
+                return redirect()->route('auth.google')
+                    ->with('info', __('Please reconnect your YouTube channel to refresh the token.'));
+            }
+
             $account->markError($e->getUserFriendlyMessage());
 
             return redirect()->route('accounts.index')

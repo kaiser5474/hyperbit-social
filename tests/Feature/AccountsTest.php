@@ -440,6 +440,117 @@ class AccountsTest extends TestCase
         );
     }
 
+    public function test_refresh_youtube_token_successfully(): void
+    {
+        config([
+            'google.client_id' => 'test-client-id',
+            'google.client_secret' => 'test-client-secret',
+        ]);
+
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $this->user->id,
+            'access_token' => 'old-access-token',
+            'refresh_token' => 'valid-refresh-token',
+            'token_expires_at' => now()->subMinute(),
+        ]);
+
+        Http::fake([
+            '*oauth2.googleapis.com/token*' => Http::response([
+                'access_token' => 'new-youtube-access-token',
+                'expires_in' => 3600,
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('accounts.index'));
+        $response->assertSessionHas('success');
+
+        $account->refresh();
+        $this->assertSame('new-youtube-access-token', $account->access_token);
+        $this->assertNull($account->last_error);
+    }
+
+    public function test_refresh_youtube_invalid_grant_redirects_to_google_oauth(): void
+    {
+        config([
+            'google.client_id' => 'test-client-id',
+            'google.client_secret' => 'test-client-secret',
+        ]);
+
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $this->user->id,
+            'access_token' => 'old-access-token',
+            'refresh_token' => 'revoked-refresh-token',
+            'token_expires_at' => now()->subMinute(),
+            'last_error' => null,
+        ]);
+
+        Http::fake([
+            '*oauth2.googleapis.com/token*' => Http::response([
+                'error' => 'invalid_grant',
+                'error_description' => 'Token has been expired or revoked.',
+            ], 400),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('auth.google'));
+        $response->assertSessionHas('info');
+
+        $account->refresh();
+        $this->assertNull($account->last_error);
+    }
+
+    public function test_refresh_youtube_without_refresh_token_redirects_to_google_oauth(): void
+    {
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $this->user->id,
+            'refresh_token' => null,
+            'token_expires_at' => now()->subMinute(),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('auth.google'));
+        $response->assertSessionHas('info');
+    }
+
+    public function test_refresh_youtube_non_auth_error_stays_on_accounts_index(): void
+    {
+        config([
+            'google.client_id' => 'test-client-id',
+            'google.client_secret' => 'test-client-secret',
+        ]);
+
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $this->user->id,
+            'access_token' => 'old-access-token',
+            'refresh_token' => 'valid-refresh-token',
+            'token_expires_at' => now()->subMinute(),
+        ]);
+
+        Http::fake([
+            '*oauth2.googleapis.com/token*' => Http::response([
+                'error' => 'server_error',
+                'error_description' => 'Internal server error',
+            ], 500),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post(route('accounts.refresh', $account));
+
+        $response->assertRedirect(route('accounts.index'));
+        $response->assertSessionHas('error');
+        $response->assertSessionMissing('info');
+
+        $account->refresh();
+        $this->assertNotNull($account->last_error);
+    }
+
     public function test_connect_page_shows_separated_facebook_and_instagram_sections(): void
     {
         Http::fake([
