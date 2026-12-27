@@ -13,6 +13,7 @@ class PostResource extends JsonResource
             'id' => $this->id,
             'content' => $this->content,
             'first_comment' => $this->first_comment,
+            'is_ai_generated' => (bool) $this->is_ai_generated,
             'media_url' => $this->getPublicMediaUrl(),
             'video_url' => $this->getPublicVideoUrl(),
             'youtube_title' => $this->youtube_title,

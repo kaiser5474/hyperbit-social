@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesAiLabel;
 use App\Http\Requests\Concerns\ValidatesYouTubeVideo;
 use App\Models\Post;
 use Illuminate\Contracts\Validation\Validator;
@@ -10,6 +11,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 
 class UpdateApiPostRequest extends FormRequest
 {
+    use NormalizesAiLabel;
     use ValidatesYouTubeVideo;
 
     public function authorize(): bool
@@ -22,6 +24,7 @@ class UpdateApiPostRequest extends FormRequest
         return [
             'content' => ['sometimes', 'required', 'string', 'max:63206'],
             'first_comment' => ['nullable', 'string', 'max:8000'],
+            'is_ai_generated' => ['nullable', 'boolean'],
             'channel_ids' => ['sometimes', 'required', 'array', 'min:1'],
             'channel_ids.*' => ['required', 'integer'],
             'video' => ['nullable', 'file', 'mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm,video/x-matroska', 'max:102400'],
@@ -39,6 +42,8 @@ class UpdateApiPostRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $this->normalizeAiLabel();
+
         if ($this->has('channel_ids')) {
             $validIds = $this->user()
                 ->activeSocialAccounts()

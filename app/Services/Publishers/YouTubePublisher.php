@@ -59,6 +59,7 @@ class YouTubePublisher implements PublisherInterface
                 'privacyStatus' => $post->youtube_privacy ?: 'public',
                 'tags' => $post->youtube_tags ?? [],
                 'selfDeclaredMadeForKids' => $madeForKids,
+                'containsSyntheticMedia' => (bool) $post->is_ai_generated,
             ];
 
             $result = $this->youtube->uploadVideo($accessToken, $filePath, $metadata, $mimeType);

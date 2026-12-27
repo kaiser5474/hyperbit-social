@@ -65,17 +65,22 @@ class FacebookPagePublisher implements PublisherInterface
 
             $account->markAsUsed();
 
-            [$firstCommentId, $firstCommentError, $warningMessage] = $this->publishFirstCommentIfNeeded(
+            $aiLabelWarning = $this->applyAiLabelIfNeeded($post, $account, $platformPostId);
+
+            [$firstCommentId, $firstCommentError, $commentWarning] = $this->publishFirstCommentIfNeeded(
                 $post,
                 $account,
                 $platformPostId
             );
+
+            $warningMessage = implode(' ', array_filter([$aiLabelWarning, $commentWarning])) ?: null;
 
             Log::info('Published to Facebook Page', [
                 'post_id' => $post->id,
                 'page_id' => $account->platform_id,
                 'platform_post_id' => $platformPostId,
                 'as_reel' => $post->hasVideo(),
+                'ai_label_warning' => $aiLabelWarning,
                 'first_comment_id' => $firstCommentId,
                 'first_comment_error' => $firstCommentError,
             ]);
@@ -180,7 +185,8 @@ class FacebookPagePublisher implements PublisherInterface
             $account->access_token,
             $post->content,
             $publicUrl,
-            $localPath
+            $localPath,
+            (bool) $post->is_ai_generated
         );
     }
 
@@ -221,6 +227,35 @@ class FacebookPagePublisher implements PublisherInterface
         $id = $result['id'] ?? null;
 
         return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * Reels carry the AI label in their publish request; text and photo posts are
+     * labeled right after publishing. A failure never fails the already live post.
+     */
+    protected function applyAiLabelIfNeeded(Post $post, SocialAccount $account, string $platformPostId): ?string
+    {
+        if (! $post->is_ai_generated || $post->hasVideo()) {
+            return null;
+        }
+
+        try {
+            $this->client->labelFacebookPostAsAiGenerated($platformPostId, $account->access_token);
+
+            return null;
+        } catch (\Exception $e) {
+            Log::warning('Facebook AI label failed after successful publish', [
+                'post_id' => $post->id,
+                'page_id' => $account->platform_id,
+                'platform_post_id' => $platformPostId,
+                'error' => $e->getMessage(),
+                'code' => $e->getCode(),
+            ]);
+
+            return __('Published without the AI label; add it manually on Facebook: :detail', [
+                'detail' => $e instanceof MetaApiException ? $e->getUserFriendlyMessage() : $e->getMessage(),
+            ]);
+        }
     }
 
     /**

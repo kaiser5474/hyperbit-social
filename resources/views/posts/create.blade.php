@@ -159,6 +159,19 @@
                 </div>
             </div>
 
+            <div class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+                <input type="hidden" name="is_ai_generated" value="0">
+                <label class="flex items-center cursor-pointer">
+                    <input type="checkbox" name="is_ai_generated" value="1" @checked(old('is_ai_generated'))
+                           class="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                    <span class="ml-3 text-sm font-medium text-gray-700">{{ __('Label as made with AI') }}</span>
+                </label>
+                <p class="mt-1 text-xs text-gray-500">{{ __('Tells Facebook, Instagram, and YouTube that this post contains AI-generated or AI-altered content. Each network decides how the label is shown.') }}</p>
+                @error('is_ai_generated')
+                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
             <div x-show="hasFacebookSelected" x-cloak class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-2">{{ __('First comment (Facebook)') }}</label>
                 <textarea

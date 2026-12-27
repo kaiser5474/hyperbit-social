@@ -216,6 +216,30 @@ class MetaGraphClient
     }
 
     /**
+     * Add Meta's AI disclosure to a published Page feed post.
+     *
+     * /feed and /photos do not accept the flag when creating the post, so it is
+     * set by editing the post (Graph API v27.0+).
+     */
+    public function labelFacebookPostAsAiGenerated(string $postId, string $accessToken): array
+    {
+        $response = $this->client()->post("/{$this->aiLabelVersion()}/{$postId}", [
+            'access_token' => $accessToken,
+            'is_ai_generated' => true,
+        ]);
+
+        return $this->handleResponse($response, 'labelFacebookPostAsAiGenerated');
+    }
+
+    /**
+     * Editing is_ai_generated needs v27.0 or later, while the app may be configured for an older version.
+     */
+    protected function aiLabelVersion(): string
+    {
+        return version_compare(ltrim($this->version, 'v'), '27.0', '>=') ? $this->version : 'v27.0';
+    }
+
+    /**
      * Post a comment on a Facebook Page feed story / video.
      * Requires pages_manage_engagement on the Page access token.
      * Use the feed story id (post_id), not a photo object id.
@@ -345,7 +369,8 @@ class MetaGraphClient
         string $instagramAccountId,
         string $accessToken,
         string $imageUrl,
-        ?string $caption = null
+        ?string $caption = null,
+        bool $isAiGenerated = false
     ): array {
         $params = [
             'access_token' => $accessToken,
@@ -354,6 +379,10 @@ class MetaGraphClient
 
         if ($caption) {
             $params['caption'] = $caption;
+        }
+
+        if ($isAiGenerated) {
+            $params['is_ai_generated'] = true;
         }
 
         $response = $this->client()->post("/{$this->version}/{$instagramAccountId}/media", $params);
@@ -371,7 +400,8 @@ class MetaGraphClient
         string $accessToken,
         string $videoUrl,
         ?string $caption = null,
-        bool $shareToFeed = true
+        bool $shareToFeed = true,
+        bool $isAiGenerated = false
     ): array {
         $params = [
             'access_token' => $accessToken,
@@ -382,6 +412,10 @@ class MetaGraphClient
 
         if ($caption) {
             $params['caption'] = $caption;
+        }
+
+        if ($isAiGenerated) {
+            $params['is_ai_generated'] = true;
         }
 
         $response = $this->client()->post("/{$this->version}/{$instagramAccountId}/media", $params);
@@ -408,7 +442,8 @@ class MetaGraphClient
         string $accessToken,
         string $description,
         ?string $publicVideoUrl = null,
-        ?string $localVideoPath = null
+        ?string $localVideoPath = null,
+        bool $isAiGenerated = false
     ): array {
         $hasLocal = is_string($localVideoPath) && $localVideoPath !== '' && is_readable($localVideoPath);
         $hasUrl = is_string($publicVideoUrl) && $publicVideoUrl !== '';
@@ -460,7 +495,8 @@ class MetaGraphClient
             $pageId,
             $accessToken,
             $videoId,
-            $description
+            $description,
+            $isAiGenerated
         );
 
         return array_merge($finish, ['video_id' => $videoId]);
@@ -591,7 +627,8 @@ class MetaGraphClient
         string $pageId,
         string $accessToken,
         string $videoId,
-        ?string $description = null
+        ?string $description = null,
+        bool $isAiGenerated = false
     ): array {
         $params = [
             'access_token' => $accessToken,
@@ -604,7 +641,14 @@ class MetaGraphClient
             $params['description'] = $description;
         }
 
-        $response = $this->client()->post("/{$this->version}/{$pageId}/video_reels", $params);
+        $version = $this->version;
+
+        if ($isAiGenerated) {
+            $params['is_ai_generated'] = true;
+            $version = $this->aiLabelVersion();
+        }
+
+        $response = $this->client()->post("/{$version}/{$pageId}/video_reels", $params);
 
         return $this->handleResponse($response, 'finishFacebookReelUpload');
     }

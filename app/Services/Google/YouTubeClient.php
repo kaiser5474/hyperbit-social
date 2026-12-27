@@ -42,7 +42,7 @@ class YouTubeClient
     /**
      * Upload a video via the YouTube resumable upload protocol.
      *
-     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>, selfDeclaredMadeForKids?: bool}  $metadata
+     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>, selfDeclaredMadeForKids?: bool, containsSyntheticMedia?: bool}  $metadata
      * @return array{id: string, ...}
      *
      * @throws GoogleApiException
@@ -98,7 +98,7 @@ class YouTubeClient
     }
 
     /**
-     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>, selfDeclaredMadeForKids?: bool}  $metadata
+     * @param  array{title: string, description: string, privacyStatus: string, tags?: array<string>, selfDeclaredMadeForKids?: bool, containsSyntheticMedia?: bool}  $metadata
      */
     protected function initiateResumableUpload(
         string $accessToken,
@@ -122,6 +122,10 @@ class YouTubeClient
                 'selfDeclaredMadeForKids' => (bool) ($metadata['selfDeclaredMadeForKids'] ?? false),
             ],
         ];
+
+        if (! empty($metadata['containsSyntheticMedia'])) {
+            $body['status']['containsSyntheticMedia'] = true;
+        }
 
         $response = $this->client()
             ->withToken($accessToken)

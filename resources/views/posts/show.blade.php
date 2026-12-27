@@ -17,6 +17,10 @@
                 <p class="whitespace-pre-wrap break-words">{{ $post->content }}</p>
             </div>
 
+            @if($post->is_ai_generated)
+                <p class="mt-4 text-sm font-medium text-gray-700">{{ __('Labeled as made with AI') }}</p>
+            @endif
+
             @if(filled($post->first_comment))
                 <div class="mt-4 rounded-lg border border-blue-100 bg-blue-50/60 p-4">
                     <p class="text-sm font-medium text-gray-700">{{ __('First comment (Facebook)') }}</p>

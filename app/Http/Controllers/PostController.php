@@ -175,6 +175,7 @@ class PostController extends Controller
         $post = $user->posts()->create([
             'content' => $data['content'],
             'first_comment' => $data['first_comment'] ?? null,
+            'is_ai_generated' => $request->boolean('is_ai_generated'),
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,
@@ -366,6 +367,9 @@ class PostController extends Controller
             'first_comment' => array_key_exists('first_comment', $data)
                 ? $data['first_comment']
                 : $post->first_comment,
+            'is_ai_generated' => $request->filled('is_ai_generated')
+                ? $request->boolean('is_ai_generated')
+                : $post->is_ai_generated,
             'media_path' => $mediaPath,
             'media_type' => $mediaType,
             'media_url' => $mediaUrl,

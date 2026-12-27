@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesAiLabel;
 use App\Http\Requests\Concerns\NormalizesPostChannels;
 use App\Http\Requests\Concerns\ValidatesYouTubeVideo;
 use App\Models\SocialAccount;
@@ -10,6 +11,7 @@ use Illuminate\Validation\Validator;
 
 class UpdatePostRequest extends FormRequest
 {
+    use NormalizesAiLabel;
     use NormalizesPostChannels;
     use ValidatesYouTubeVideo;
 
@@ -23,6 +25,7 @@ class UpdatePostRequest extends FormRequest
         return [
             'content' => ['required', 'string', 'max:63206'],
             'first_comment' => ['nullable', 'string', 'max:8000'],
+            'is_ai_generated' => ['nullable', 'boolean'],
             'media' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
             'remove_media' => ['nullable', 'boolean'],
             'video' => ['nullable', 'file', 'mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm,video/x-matroska', 'max:102400'],
@@ -59,6 +62,8 @@ class UpdatePostRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $this->normalizeAiLabel();
+
         $this->normalizeChannels();
 
         if (! $this->filled('youtube_privacy')) {
