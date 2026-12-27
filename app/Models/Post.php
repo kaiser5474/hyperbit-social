@@ -32,6 +32,7 @@ class Post extends Model
         'user_id',
         'content',
         'first_comment',
+        'is_ai_generated',
         'media_path',
         'media_type',
         'media_url',
@@ -59,6 +60,7 @@ class Post extends Model
             'published_at' => 'datetime',
             'last_retry_at' => 'datetime',
             'youtube_tags' => 'array',
+            'is_ai_generated' => 'boolean',
         ];
     }
 

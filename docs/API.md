@@ -129,12 +129,14 @@ POST /api/v1/posts
 | `thumbnail` | file | No | Custom YouTube thumbnail upload (multipart). JPG or PNG, max 2MB. Applied via `thumbnails.set` after a successful video upload. |
 | `thumbnail_url` | string | No | URL of a JPG/PNG thumbnail to download (max 2MB). Cannot be combined with `thumbnail`. |
 | `first_comment` | string | No | Optional first comment posted on Facebook Page posts immediately after publish (max 8,000). Ignored for Instagram/YouTube. Useful for article links with UTM when the caption has no link. |
+| `is_ai_generated` | boolean | No | Discloses AI-generated or AI-altered content on every selected network. Default: `false`. |
 | `scheduled_at` | string | No | ISO 8601 datetime with timezone. If omitted, publishes immediately (YouTube is queued via scheduler). |
 
 #### Notes
 
 - **Instagram requires an image or video** — posts without `image`/`image_url` and without `video`/`video_url` will fail validation (`422`)
 - **Facebook first comment** — when `first_comment` is set and a Facebook Page channel publishes successfully, the app calls Graph `POST /{post_id}/comments`. Photo posts use the feed `post_id` (not the photo object `id`). If the comment fails (e.g. missing `pages_manage_engagement`), the main post stays **published** and the channel includes `first_comment_error` / `warning`
+- **AI label** — `is_ai_generated=true` is sent as `is_ai_generated` to Instagram and Facebook Reels, and as `status.containsSyntheticMedia` to YouTube. Facebook text and photo posts are labeled right after publishing by editing the post (Graph v27.0+); if that edit fails, the post stays **published** and the channel includes a `warning`. The label is only applied at publish time
 - **Facebook/Instagram video = Reel** — when a video is attached, Facebook Pages use the Graph `video_reels` flow and Instagram uses `media_type=REELS` (with `share_to_feed=true`)
 - **Facebook Reel upload** — prefers a **binary** upload of the local file to `rupload.facebook.com` (avoids Hostinger rate-limiting Meta’s `file_url` fetcher). `file_url` is only used for video-URL-only posts or as a single fallback, and always with an empty request body
 - **Reel recommendations** — vertical **9:16**, about **3–90 seconds**, **MP4 H.264/AAC**. Instagram still requires a publicly reachable HTTPS `video_url` (e.g. `https://your-domain.com/storage/posts/videos/...`); ensure `php artisan storage:link` is in place
@@ -284,7 +286,7 @@ PATCH /api/v1/posts/{id}
 PUT /api/v1/posts/{id}
 ```
 
-Accepts the same YouTube fields as create (`youtube_made_for_kids`, `thumbnail`, `thumbnail_url`, etc.). Set `remove_thumbnail=true` to clear an existing custom thumbnail. Only posts that can still be edited (`draft` / `scheduled`) are accepted.
+Accepts `is_ai_generated` (kept as is when omitted) and the same YouTube fields as create (`youtube_made_for_kids`, `thumbnail`, `thumbnail_url`, etc.). Set `remove_thumbnail=true` to clear an existing custom thumbnail. Only posts that can still be edited (`draft` / `scheduled`) are accepted.
 
 ---
 
@@ -303,6 +305,7 @@ GET /api/v1/posts/{id}
   "data": {
     "id": 123,
     "content": "Hello, world!",
+    "is_ai_generated": false,
     "media_url": "https://your-domain.com/storage/posts/abc123.jpg",
     "video_url": null,
     "youtube_title": null,

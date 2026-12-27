@@ -206,7 +206,8 @@ class InstagramPublisher implements PublisherInterface
                 $account->access_token,
                 $videoUrl,
                 $post->content,
-                shareToFeed: true
+                shareToFeed: true,
+                isAiGenerated: (bool) $post->is_ai_generated
             );
         }
 
@@ -214,7 +215,8 @@ class InstagramPublisher implements PublisherInterface
             $account->platform_id,
             $account->access_token,
             $post->getPublicMediaUrl(),
-            $post->content
+            $post->content,
+            isAiGenerated: (bool) $post->is_ai_generated
         );
     }
 
