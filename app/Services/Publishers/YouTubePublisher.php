@@ -71,7 +71,7 @@ class YouTubePublisher implements PublisherInterface
             }
 
             $permalink = $this->youtube->getVideoPermalink($videoId);
-            $warning = $this->applyCustomThumbnail($accessToken, $videoId, $post);
+            $warning = $this->deferCustomThumbnail($postChannel, $post);
 
             $account->markAsUsed();
 
@@ -117,66 +117,34 @@ class YouTubePublisher implements PublisherInterface
         return 'YouTube';
     }
 
-    protected function applyCustomThumbnail(string $accessToken, string $videoId, $post): ?string
+    /**
+     * Do NOT call thumbnails.set here. On Shorts, YouTube silently ignores
+     * a custom thumbnail set before processing finishes (200 OK, frame
+     * kept). Mark it pending instead; posts:apply-youtube-thumbnails
+     * applies it once processingStatus is 'succeeded'.
+     */
+    protected function deferCustomThumbnail(PostChannel $postChannel, $post): ?string
     {
         if (! $post->hasYouTubeThumbnail()) {
             return null;
         }
 
-        $thumbnailPath = $this->resolveLocalThumbnailPath($post->youtube_thumbnail_path);
+        if ($this->resolveLocalThumbnailPath($post->youtube_thumbnail_path) === null) {
+            $postChannel->markYouTubeThumbnailFailed(
+                __('Custom thumbnail file was missing on disk. The video was published without a custom thumbnail.')
+            );
 
-        if ($thumbnailPath === null) {
             return __('Custom thumbnail file was missing on disk. The video was published without a custom thumbnail.');
         }
 
-        $mimeType = $this->guessThumbnailMimeType($thumbnailPath, $post->youtube_thumbnail_path);
+        $postChannel->markYouTubeThumbnailPending();
 
-        try {
-            $this->youtube->setThumbnail($accessToken, $videoId, $thumbnailPath, $mimeType);
-
-            return null;
-        } catch (GoogleApiException $e) {
-            Log::warning('YouTube thumbnail set failed after successful upload', [
-                'post_id' => $post->id,
-                'video_id' => $videoId,
-                'error' => $e->getMessage(),
-                'reason' => $e->getErrorReason(),
-            ]);
-
-            return $this->formatThumbnailWarning($e);
-        } catch (\Exception $e) {
-            Log::warning('YouTube thumbnail set unexpected error', [
-                'post_id' => $post->id,
-                'video_id' => $videoId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return __('Custom thumbnail could not be set: :error. The video was published successfully.', [
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
-    protected function formatThumbnailWarning(GoogleApiException $e): string
-    {
-        $apiMessage = $e->getMessage();
-        $reason = strtolower((string) $e->getErrorReason());
-        $lower = strtolower($apiMessage);
-
-        $verifiedHint = str_contains($lower, 'verif')
-            || str_contains($lower, 'custom thumbnail')
-            || str_contains($reason, 'forbidden')
-            || str_contains($reason, 'thumbnail');
-
-        if ($verifiedHint) {
-            return __('Custom thumbnail could not be set: :error. The video was published successfully. YouTube only allows custom thumbnails on verified channels.', [
-                'error' => $apiMessage,
-            ]);
-        }
-
-        return __('Custom thumbnail could not be set: :error. The video was published successfully.', [
-            'error' => $apiMessage,
+        Log::info('YouTube custom thumbnail deferred until processing finishes', [
+            'post_id' => $post->id,
+            'post_channel_id' => $postChannel->id,
         ]);
+
+        return null;
     }
 
     protected function resolveLocalVideoPath(?string $videoPath): ?string
@@ -207,14 +175,4 @@ class YouTubePublisher implements PublisherInterface
         return is_readable($alt) ? $alt : null;
     }
 
-    protected function guessThumbnailMimeType(string $absolutePath, ?string $relativePath): string
-    {
-        $extension = strtolower(pathinfo($relativePath ?: $absolutePath, PATHINFO_EXTENSION));
-
-        return match ($extension) {
-            'png' => 'image/png',
-            'jpg', 'jpeg' => 'image/jpeg',
-            default => mime_content_type($absolutePath) ?: 'image/jpeg',
-        };
-    }
 }

@@ -29,3 +29,11 @@ Schedule::call(function () {
 })->name('deploy:post-pull')
     ->everyMinute()
     ->withoutOverlapping();
+
+// Apply deferred YouTube custom thumbnails once processing has finished
+// (thumbnails.set before that is silently ignored on Shorts).
+Schedule::call(function () {
+    Artisan::call('posts:apply-youtube-thumbnails');
+})->name('posts:apply-youtube-thumbnails')
+    ->everyMinute()
+    ->withoutOverlapping();

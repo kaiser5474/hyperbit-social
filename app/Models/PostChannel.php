@@ -20,6 +20,12 @@ class PostChannel extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    public const YOUTUBE_THUMBNAIL_PENDING = 'pending';
+
+    public const YOUTUBE_THUMBNAIL_APPLIED = 'applied';
+
+    public const YOUTUBE_THUMBNAIL_FAILED = 'failed';
+
     protected $fillable = [
         'post_id',
         'social_account_id',
@@ -29,6 +35,10 @@ class PostChannel extends Model
         'error_message',
         'error_code',
         'warning_message',
+        'youtube_thumbnail_status',
+        'youtube_thumbnail_attempts',
+        'youtube_thumbnail_pending_since',
+        'youtube_thumbnail_applied_at',
         'first_comment_id',
         'first_comment_error',
         'container_id',
@@ -53,6 +63,9 @@ class PostChannel extends Model
             'insights_likes' => 'integer',
             'insights_comments' => 'integer',
             'insights_shares' => 'integer',
+            'youtube_thumbnail_attempts' => 'integer',
+            'youtube_thumbnail_pending_since' => 'datetime',
+            'youtube_thumbnail_applied_at' => 'datetime',
         ];
     }
 
@@ -122,6 +135,33 @@ class PostChannel extends Model
             'warning_message' => $warningMessage,
             'first_comment_id' => $firstCommentId,
             'first_comment_error' => $firstCommentError,
+        ]);
+    }
+
+    public function markYouTubeThumbnailPending(): void
+    {
+        $this->update([
+            'youtube_thumbnail_status' => self::YOUTUBE_THUMBNAIL_PENDING,
+            'youtube_thumbnail_attempts' => 0,
+            'youtube_thumbnail_pending_since' => now(),
+            'youtube_thumbnail_applied_at' => null,
+        ]);
+    }
+
+    public function markYouTubeThumbnailApplied(): void
+    {
+        $this->update([
+            'youtube_thumbnail_status' => self::YOUTUBE_THUMBNAIL_APPLIED,
+            'youtube_thumbnail_applied_at' => now(),
+            'warning_message' => null,
+        ]);
+    }
+
+    public function markYouTubeThumbnailFailed(string $warning): void
+    {
+        $this->update([
+            'youtube_thumbnail_status' => self::YOUTUBE_THUMBNAIL_FAILED,
+            'warning_message' => $warning,
         ]);
     }
 

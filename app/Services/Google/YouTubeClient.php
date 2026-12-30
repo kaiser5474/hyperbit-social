@@ -243,6 +243,30 @@ class YouTubeClient
         return $this->handleApiResponse($response, 'getVideo');
     }
 
+    /**
+     * Processing status of an uploaded video: processing, succeeded,
+     * failed or terminated. Null when YouTube returns no such video.
+     *
+     * thumbnails.set on a Short must only be called once this is
+     * 'succeeded'; earlier calls return 200 but are silently ignored.
+     *
+     * @throws GoogleApiException
+     */
+    public function getProcessingStatus(string $accessToken, string $videoId): ?string
+    {
+        $response = $this->client()
+            ->withToken($accessToken)
+            ->get(config('google.api_url').'/videos', [
+                'part' => 'processingDetails',
+                'id' => $videoId,
+            ]);
+
+        $data = $this->handleApiResponse($response, 'getProcessingStatus');
+        $status = $data['items'][0]['processingDetails']['processingStatus'] ?? null;
+
+        return is_string($status) && $status !== '' ? $status : null;
+    }
+
     protected function handleApiResponse(Response $response, string $method): array
     {
         if ($response->failed() || isset($response->json()['error'])) {

@@ -412,8 +412,10 @@ class YouTubePublisherTest extends TestCase
         $this->assertTrue(data_get($capturedBody, 'status.selfDeclaredMadeForKids'));
     }
 
-    public function test_sets_custom_thumbnail_after_successful_upload(): void
+    public function test_defers_custom_thumbnail_until_processing_finishes(): void
     {
+        // thumbnails.set before a Short finishes processing returns 200
+        // but is silently ignored, so publish must NOT send it yet.
         $videoPath = $this->createVideoOnDisk();
         Storage::disk('public')->put('posts/thumbnails/thumb.jpg', str_repeat('t', 128));
         $thumbnailRequests = 0;
@@ -431,14 +433,10 @@ class YouTubePublisherTest extends TestCase
                 return Http::response(['id' => 'yt_thumb_ok']);
             }
 
-            if (str_contains($url, 'thumbnails/set') && $request->method() === 'POST') {
+            if (str_contains($url, 'thumbnails/set')) {
                 $thumbnailRequests++;
-                $this->assertStringContainsString('videoId=yt_thumb_ok', $url);
 
-                return Http::response([
-                    'kind' => 'youtube#thumbnailSetResponse',
-                    'items' => [],
-                ]);
+                return Http::response(['kind' => 'youtube#thumbnailSetResponse', 'items' => []]);
             }
 
             return Http::response(['error' => ['message' => 'Unexpected']], 500);
@@ -464,25 +462,100 @@ class YouTubePublisherTest extends TestCase
 
         $this->assertTrue($result->success);
         $this->assertNull($result->warningMessage);
+        $this->assertSame(0, $thumbnailRequests);
+        $postChannel->refresh();
+        $this->assertSame(PostChannel::YOUTUBE_THUMBNAIL_PENDING, $postChannel->youtube_thumbnail_status);
+        $this->assertNotNull($postChannel->youtube_thumbnail_pending_since);
+    }
+
+    protected function createPendingThumbnailChannel(string $videoId = 'yt_pending_thumb'): PostChannel
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('posts/thumbnails/thumb.jpg', str_repeat('t', 128));
+
+        $user = User::factory()->create();
+        $account = SocialAccount::factory()->youtube()->create([
+            'user_id' => $user->id,
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $post = Post::factory()->withVideo()->create([
+            'user_id' => $user->id,
+            'video_path' => 'posts/videos/test-video.mp4',
+            'youtube_thumbnail_path' => 'posts/thumbnails/thumb.jpg',
+        ]);
+
+        return PostChannel::factory()->create([
+            'post_id' => $post->id,
+            'social_account_id' => $account->id,
+            'status' => PostChannel::STATUS_PUBLISHED,
+            'platform_post_id' => $videoId,
+            'published_at' => now(),
+            'youtube_thumbnail_status' => PostChannel::YOUTUBE_THUMBNAIL_PENDING,
+            'youtube_thumbnail_pending_since' => now(),
+        ]);
+    }
+
+    public function test_deferred_thumbnail_waits_while_processing_then_applies(): void
+    {
+        $postChannel = $this->createPendingThumbnailChannel();
+        $processingStatus = 'processing';
+        $thumbnailRequests = 0;
+
+        Http::fake(function (Request $request) use (&$processingStatus, &$thumbnailRequests) {
+            $url = $request->url();
+
+            if (str_contains($url, 'youtube/v3/videos') && $request->method() === 'GET') {
+                return Http::response([
+                    'items' => [[
+                        'id' => 'yt_pending_thumb',
+                        'processingDetails' => ['processingStatus' => $processingStatus],
+                    ]],
+                ]);
+            }
+
+            if (str_contains($url, 'thumbnails/set')) {
+                $thumbnailRequests++;
+                $this->assertStringContainsString('videoId=yt_pending_thumb', $url);
+
+                return Http::response(['kind' => 'youtube#thumbnailSetResponse', 'items' => []]);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected']], 500);
+        });
+
+        $this->artisan('posts:apply-youtube-thumbnails')->assertSuccessful();
+        $postChannel->refresh();
+        $this->assertSame(0, $thumbnailRequests);
+        $this->assertSame(PostChannel::YOUTUBE_THUMBNAIL_PENDING, $postChannel->youtube_thumbnail_status);
+        $this->assertSame(1, $postChannel->youtube_thumbnail_attempts);
+
+        $processingStatus = 'succeeded';
+        $this->artisan('posts:apply-youtube-thumbnails')->assertSuccessful();
+        $postChannel->refresh();
+        $this->assertSame(1, $thumbnailRequests);
+        $this->assertSame(PostChannel::YOUTUBE_THUMBNAIL_APPLIED, $postChannel->youtube_thumbnail_status);
+        $this->assertNotNull($postChannel->youtube_thumbnail_applied_at);
+        $this->assertNull($postChannel->warning_message);
+
+        // Idempotent: applied thumbnails are never re-sent.
+        $this->artisan('posts:apply-youtube-thumbnails')->assertSuccessful();
         $this->assertSame(1, $thumbnailRequests);
     }
 
-    public function test_thumbnail_set_failure_still_publishes_with_warning(): void
+    public function test_deferred_thumbnail_failure_keeps_pending_with_visible_warning(): void
     {
-        $videoPath = $this->createVideoOnDisk();
-        Storage::disk('public')->put('posts/thumbnails/thumb.jpg', str_repeat('t', 128));
+        $postChannel = $this->createPendingThumbnailChannel('yt_thumb_fail');
 
         Http::fake(function (Request $request) {
             $url = $request->url();
 
-            if (str_contains($url, 'upload/youtube/v3/videos') && $request->method() === 'POST') {
-                return Http::response([], 200, [
-                    'Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=thumb-fail',
+            if (str_contains($url, 'youtube/v3/videos') && $request->method() === 'GET') {
+                return Http::response([
+                    'items' => [[
+                        'id' => 'yt_thumb_fail',
+                        'processingDetails' => ['processingStatus' => 'succeeded'],
+                    ]],
                 ]);
-            }
-
-            if (str_contains($url, 'upload_id=thumb-fail') && $request->method() === 'PUT') {
-                return Http::response(['id' => 'yt_thumb_fail']);
             }
 
             if (str_contains($url, 'thumbnails/set')) {
@@ -500,38 +573,23 @@ class YouTubePublisherTest extends TestCase
             return Http::response(['error' => ['message' => 'Unexpected']], 500);
         });
 
-        $user = User::factory()->create();
-        $account = SocialAccount::factory()->youtube()->create([
-            'user_id' => $user->id,
-            'token_expires_at' => now()->addHour(),
-        ]);
-        $post = Post::factory()->withVideo()->create([
-            'user_id' => $user->id,
-            'video_path' => $videoPath,
-            'youtube_thumbnail_path' => 'posts/thumbnails/thumb.jpg',
-        ]);
-        $postChannel = PostChannel::factory()->create([
-            'post_id' => $post->id,
-            'social_account_id' => $account->id,
-        ]);
-
-        $result = app(YouTubePublisher::class)->publish($postChannel);
-
-        $this->assertTrue($result->success);
-        $this->assertSame('yt_thumb_fail', $result->platformPostId);
-        $this->assertNotNull($result->warningMessage);
-        $this->assertStringContainsString('custom video thumbnails', $result->warningMessage);
-        $this->assertTrue(
-            str_contains(strtolower($result->warningMessage), 'verified')
-            || str_contains(strtolower($result->warningMessage), 'verificad'),
-            'Warning should mention verified channels'
-        );
-
-        $postChannel->markAsPublished($result->platformPostId, $result->permalink, $result->warningMessage);
+        $this->artisan('posts:apply-youtube-thumbnails')->assertSuccessful();
         $postChannel->refresh();
+        $this->assertSame(PostChannel::YOUTUBE_THUMBNAIL_PENDING, $postChannel->youtube_thumbnail_status);
+        $this->assertStringContainsString('custom video thumbnails', (string) $postChannel->warning_message);
+    }
 
-        $this->assertTrue($postChannel->isPublished());
-        $this->assertSame($result->warningMessage, $postChannel->warning_message);
+    public function test_deferred_thumbnail_expires_after_24_hours_with_warning(): void
+    {
+        $postChannel = $this->createPendingThumbnailChannel('yt_thumb_old');
+        $postChannel->update(['youtube_thumbnail_pending_since' => now()->subHours(25)]);
+        Http::fake();
+
+        $this->artisan('posts:apply-youtube-thumbnails')->assertSuccessful();
+        $postChannel->refresh();
+        $this->assertSame(PostChannel::YOUTUBE_THUMBNAIL_FAILED, $postChannel->youtube_thumbnail_status);
+        $this->assertNotNull($postChannel->warning_message);
+        Http::assertNothingSent();
     }
 
     public function test_api_rejects_invalid_thumbnail_type_and_oversized_file(): void

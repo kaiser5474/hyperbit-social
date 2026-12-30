@@ -19,4 +19,16 @@ class ScheduleTest extends TestCase
         $this->assertInstanceOf(CallbackEvent::class, $event);
         $this->assertSame('* * * * *', $event->expression);
     }
+
+    public function test_apply_youtube_thumbnails_is_scheduled_every_minute(): void
+    {
+        $schedule = $this->app->make(Schedule::class);
+
+        $event = collect($schedule->events())
+            ->first(fn ($event) => ($event->description ?? null) === 'posts:apply-youtube-thumbnails');
+
+        $this->assertNotNull($event, 'Expected a schedule event named posts:apply-youtube-thumbnails.');
+        $this->assertInstanceOf(CallbackEvent::class, $event);
+        $this->assertSame('* * * * *', $event->expression);
+    }
 }
